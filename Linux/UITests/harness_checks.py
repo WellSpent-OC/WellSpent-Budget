@@ -331,6 +331,34 @@ class CrashBacktrace(unittest.TestCase):
         self.assertEqual("no", settings.get("interactive"), "a crash would wait for someone to answer")
 
 
+class KeptFailureFiles(unittest.TestCase):
+    """Every file a failed step leaves beside its screenshot (App.failure and
+    _note_process) leaves CI with it. The stacks of a still-running app were
+    written but never kept, so the one sighting of a Linux hang left none to
+    read (wellspent-ops#430)."""
+
+    FILES = ["*.png", "*-process.txt", "*-stacks.txt", "*-words.txt", "*-app.log"]
+
+    def test_each_linux_ui_upload_keeps_every_failure_file(self):
+        workflow = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".github", "workflows", "ci.yml")
+        with open(workflow) as text:
+            lines = text.read().splitlines()
+        uploads = []
+        for number, line in enumerate(lines):
+            if line.strip().startswith(".build/linux-ui-test/*-process.txt"):
+                start = number
+                while lines[start - 1].strip().startswith(".build/linux-ui-test/"):
+                    start -= 1
+                end = number
+                while end + 1 < len(lines) and lines[end + 1].strip().startswith(".build/linux-ui-test/"):
+                    end += 1
+                uploads.append((number + 1, {l.strip().removeprefix(".build/linux-ui-test/") for l in lines[start:end + 1]}))
+        self.assertTrue(uploads, "no Linux UI upload in ci.yml keeps a failure's files")
+        for number, kept in uploads:
+            self.assertEqual([], [f for f in self.FILES if f not in kept],
+                             f"ci.yml's upload at line {number} leaves these behind")
+
+
 class Linked(Shown):
     """A showing node that knows its parent, for steps that look near
     something by walking up from it."""
