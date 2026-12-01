@@ -511,6 +511,7 @@ jobs:
           path: |
             .build/linux-ui-test/*.png
             .build/linux-ui-test/*-process.txt
+            .build/linux-ui-test/*-stacks.txt
             .build/linux-ui-test/*-words.txt
             .build/linux-ui-test/*-app.log
           if-no-files-found: ignore
@@ -636,6 +637,7 @@ jobs:
           path: |
             .build/linux-ui-test/*.png
             .build/linux-ui-test/*-process.txt
+            .build/linux-ui-test/*-stacks.txt
             .build/linux-ui-test/*-words.txt
             .build/linux-ui-test/*-app.log
           if-no-files-found: ignore
@@ -1192,6 +1194,7 @@ jobs:
           path: |
             .build/linux-ui-test/*.png
             .build/linux-ui-test/*-process.txt
+            .build/linux-ui-test/*-stacks.txt
             .build/linux-ui-test/*-words.txt
             .build/linux-ui-test/*-app.log
           if-no-files-found: ignore
