@@ -9,8 +9,12 @@ import WellSpentModel
 /// is INC-C's, so no wheel is checked here. No account and no server, so
 /// these run on every pull request, in light and in dark.
 final class PhoneMoneyInTests: XCTestCase {
-    /// Mid-month, before the last week of any month.
-    private static let midMonth = 18
+    /// The app's clock for every test here: the middle of a month, so a
+    /// statement line dated yesterday, the entries added, and the wheel's
+    /// month all fall in one month, whatever day or hour the test runs. On
+    /// the real date, the 1st put yesterday's payout in last month, and a run
+    /// crossing midnight into a new month left its entries behind (ops#427).
+    private static let clock = "2026-10-18T12:00:00"
 
     nonisolated(unsafe) private static var dataRootPath: String?
     nonisolated(unsafe) private static var statementsPath: String?
@@ -34,18 +38,20 @@ final class PhoneMoneyInTests: XCTestCase {
     }
 
     @MainActor
-    private func launched(pinnedDay day: Int) -> PhoneTestApp {
+    private func launched() throws -> PhoneTestApp {
         let run = PhoneTestApp()
         Self.dataRootPath = run.dataRoot.path
-        run.launch(pinnedDay: day)
+        try run.setClock(Self.clock)
+        run.launch()
         return run
     }
 
     /// A fresh app on Groceries, with Import statement reading this file.
     @MainActor
-    private func launched(importing statement: URL) -> PhoneTestApp {
+    private func launched(importing statement: URL) throws -> PhoneTestApp {
         let run = PhoneTestApp()
         Self.dataRootPath = run.dataRoot.path
+        try run.setClock(Self.clock)
         run.launch(importing: statement)
         return run
     }
@@ -61,7 +67,7 @@ final class PhoneMoneyInTests: XCTestCase {
 
     @MainActor
     func testAnEntryCanBeMoneyComingIn() throws {
-        let run = launched(pinnedDay: Self.midMonth)
+        let run = try launched()
 
         // Scenario INC-01
         // Given: a group called Pool House with a budget called Bookings.
@@ -108,7 +114,7 @@ final class PhoneMoneyInTests: XCTestCase {
     @MainActor
     func testAGroupsCashFlowCountsTheMortgageAsMoneyOut() throws {
         let group = "Pool House", budget = "Bookings"
-        let run = launched(pinnedDay: Self.midMonth)
+        let run = try launched()
         run.addGroup(named: group)
         run.addBudget(named: budget, amount: "6000", inGroup: group)
 
@@ -138,8 +144,8 @@ final class PhoneMoneyInTests: XCTestCase {
         let folder = try statements()
         // The first payout is dated yesterday, so the second, today, is the
         // payer's latest money-in entry for step 4.
-        let first = try folder.write([(airbnb, "1310.00", 1), (cleaning, "-120.00", 1)])
-        let run = launched(importing: first)
+        let first = try folder.write([(airbnb, "1310.00", 1), (cleaning, "-120.00", 1)], today: PhoneTestApp.clockDate(Self.clock))
+        let run = try launched(importing: first)
 
         // Scenario INC-02
         // 1. The payout is offered as money in, Income first, with Refund and
@@ -166,7 +172,7 @@ final class PhoneMoneyInTests: XCTestCase {
         // 3. The next payout is offered as Income again. Chosen as Refund,
         // it lands with its plus sign, and the money in does not grow: a
         // refund lowers what is spent instead.
-        let second = try folder.write([(airbnb, "980.00", 0)])
+        let second = try folder.write([(airbnb, "980.00", 0)], today: PhoneTestApp.clockDate(Self.clock))
         run.relaunch(importing: second)
         run.importStatement()
         XCTAssertEqual(run.kind(of: airbnb), Words.income, "the second payout is not offered as \(Words.income)")
@@ -180,7 +186,7 @@ final class PhoneMoneyInTests: XCTestCase {
 
         // 4. The next line from the same payer is offered the same way: as
         // Refund, since that is what its last payout was marked.
-        let third = try folder.write([(airbnb, "500.00", 0)])
+        let third = try folder.write([(airbnb, "500.00", 0)], today: PhoneTestApp.clockDate(Self.clock))
         run.relaunch(importing: third)
         run.importStatement()
         XCTAssertEqual(run.kind(of: airbnb), Words.refund, "the same payer's next line is not offered as \(Words.refund)")
