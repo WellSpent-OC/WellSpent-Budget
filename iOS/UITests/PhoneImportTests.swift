@@ -621,19 +621,21 @@ struct StatementFolder {
     }
 
     /// statement.csv, with these lines: the bank's words, the amount, and
-    /// how many days ago, dated as a bank writes it.
+    /// how many days before `today`, dated as a bank writes it. A test on a
+    /// test clock passes that clock's day, so its lines fall where the app's
+    /// today puts them.
     @discardableResult
-    func write(_ lines: [(bank: String, amount: String, daysAgo: Int)]) throws -> URL {
-        let rows = lines.map { "\(Self.bankDate(daysAgo: $0.daysAgo)),\"\($0.bank)\",\($0.amount)" }
+    func write(_ lines: [(bank: String, amount: String, daysAgo: Int)], today: Date = Date()) throws -> URL {
+        let rows = lines.map { "\(Self.bankDate(daysAgo: $0.daysAgo, from: today)),\"\($0.bank)\",\($0.amount)" }
         return try write(raw: (["Date,Description,Amount"] + rows).joined(separator: "\n"), to: "statement.csv")
     }
 
     /// A day, as a bank writes it in a statement: 10/02/2026.
-    static func bankDate(daysAgo: Int) -> String {
+    static func bankDate(daysAgo: Int, from today: Date = Date()) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "MM/dd/yyyy"
-        return formatter.string(from: Calendar.current.date(byAdding: .day, value: -daysAgo, to: Date()) ?? Date())
+        return formatter.string(from: Calendar.current.date(byAdding: .day, value: -daysAgo, to: today) ?? today)
     }
 
     /// A file of any name, holding exactly these words.
