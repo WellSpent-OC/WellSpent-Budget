@@ -21,7 +21,8 @@ cd "$(dirname "$0")/.."
 echo "Running tests with coverage..."
 swift test --enable-code-coverage ${FLAGS:-} > /dev/null
 
-BIN_DIR="$(swift build --show-bin-path)"
+# The same flags as the tests, so a build folder named there is the one read here.
+BIN_DIR="$(swift build --show-bin-path ${FLAGS:-})"
 PROFDATA="${BIN_DIR}/codecov/default.profdata"
 # The test bundle is a directory on macOS and a plain binary on Linux.
 TEST_BIN="$(find "${BIN_DIR}" \( -name '*PackageTests.xctest' -o -name 'WellSpentAppCoreTests.xctest' \) -maxdepth 1 | head -1)"
@@ -39,7 +40,9 @@ fi
 LLVM_COV="llvm-cov"
 command -v llvm-cov > /dev/null || LLVM_COV="xcrun llvm-cov"
 
-IGNORE='(\.build|Tests)/'
+# Dependencies are checked out inside the build folder. It is .build, or a
+# folder whose name starts with .build when the flags name another.
+IGNORE='(\.build[^/]*|Tests)/'
 ${LLVM_COV} report "${TEST_BIN}" -instr-profile "${PROFDATA}" -ignore-filename-regex="${IGNORE}"
 
 TOTAL="$(${LLVM_COV} export "${TEST_BIN}" -instr-profile "${PROFDATA}" \
@@ -56,3 +59,9 @@ if total < minimum:
     sys.exit(1)
 print("Coverage gate passed.")
 PY
+
+# In CI, hand the number to the job, so the check that reports it can say it.
+# Reached only when the floor passed.
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'percent=%s\n' "${TOTAL}" >> "${GITHUB_OUTPUT}"
+fi
