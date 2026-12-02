@@ -51,7 +51,10 @@ final class ReleaseTwinTests: XCTestCase {
             XCTAssertTrue(turnOn.waitForExistence(timeout: 10), "no Turn on. On screen: \(run.visibleTexts())")
             turnOn.click()
             // The empty page, whose heading is the first thing drawn in the font.
-            XCTAssertTrue(run.app.buttons["Connect PriceLabs"].firstMatch.waitForExistence(timeout: 15),
+            // Its earnings file button shows whether the app offers PriceLabs
+            // or not, so this line holds either way. A release build has no
+            // Connect PriceLabs while PriceLabs is off.
+            XCTAssertTrue(run.app.buttons["Import earnings file"].firstMatch.waitForExistence(timeout: 15),
                           "Houses did not open in the release build. Tree: \(run.app.debugDescription.prefix(2500))")
             XCTAssertEqual(run.app.state, .runningForeground, "the app stopped on Houses")
             run.app.buttons["Extensions"].firstMatch.click()
