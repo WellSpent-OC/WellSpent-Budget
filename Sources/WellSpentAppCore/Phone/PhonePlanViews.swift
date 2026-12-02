@@ -252,7 +252,9 @@ struct PhoneChoosePlanSheet: View {
                 + Text(note.map { " \($0)" } ?? "").font(.caption))
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)
-                .foregroundStyle(on ? Palette.accent : Palette.ink)
+                // Ground on ink, as the import review's filled pill: the accent
+                // green on ink was 2.3 to 1, too faint to read (ops#437).
+                .foregroundStyle(on ? Palette.ground : Palette.ink)
                 .background(on ? Palette.ink : Color.clear)
         }
         .buttonStyle(.plain)
