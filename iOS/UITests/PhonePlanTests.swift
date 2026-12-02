@@ -146,6 +146,7 @@ final class PhonePlanTests: XCTestCase {
                           "monthly: \(row.name) reads \"\(label)\"")
         }
         XCTAssertTrue(run.element(AccessibilityID.planRow(monthly.selected)).isSelected, "the fitting plan isn't picked")
+        try expectThePickedPeriodCanBeRead(run, AccessibilityID.planMonthly)
         XCTAssertTrue(run.scrollTo(AccessibilityID.planBuy).label.hasPrefix("Subscribe for "), "monthly: no Subscribe")
 
         // 2. Yearly shows each plan's yearly price.
@@ -153,6 +154,7 @@ final class PhonePlanTests: XCTestCase {
         run.scrollTo(AccessibilityID.planYearly)
         run.tap(AccessibilityID.planYearly)
         XCTAssertTrue(run.element(AccessibilityID.planYearly).isSelected, "Yearly isn't picked after its tap")
+        try expectThePickedPeriodCanBeRead(run, AccessibilityID.planYearly)
         let yearly = PlanChoicesScreen(answer: free, platform: .appleStore, period: .yearly, storefrontIsUS: true)
         for row in yearly.rows {
             let label = run.element(AccessibilityID.planRow(row.tier)).label
@@ -165,6 +167,16 @@ final class PhonePlanTests: XCTestCase {
         // 3. Not Now closes it, and nothing changed.
         run.tap(AccessibilityID.planNotNow)
         XCTAssertTrue(run.has(AccessibilityID.planCard), "Not Now didn't go back to Account")
+    }
+
+    /// The picked period's words stand out from its pill by at least 4.5 to 1,
+    /// the least small words need to be read (WCAG), measured on the screen.
+    /// They were the accent green on the ink pill: 2.3 to 1 (ops#437).
+    @MainActor
+    private func expectThePickedPeriodCanBeRead(_ run: PhoneTestApp, _ identifier: String) throws {
+        let contrast = try run.contrast(ofMiddleOf: run.element(identifier))
+        XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(identifier)'s words are only "
+                                        + "\(String(format: "%.1f", contrast)) to 1 against its pill")
     }
 
     // Scenario PLAN-17
