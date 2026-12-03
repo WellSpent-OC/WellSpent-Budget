@@ -56,6 +56,15 @@ final class ReleaseTwinTests: XCTestCase {
             // Connect PriceLabs while PriceLabs is off.
             XCTAssertTrue(run.app.buttons["Import earnings file"].firstMatch.waitForExistence(timeout: 15),
                           "Houses did not open in the release build. Tree: \(run.app.debugDescription.prefix(2500))")
+            // The release build offers PriceLabs only when its list has the
+            // pricelabs feature (PROP-57): Connect PriceLabs beside the file.
+            let connect = run.app.buttons["Connect PriceLabs"].firstMatch
+            if features.contains("pricelabs") {
+                XCTAssertTrue(connect.waitForExistence(timeout: 5),
+                              "a release build with pricelabs offers no Connect PriceLabs")
+            } else {
+                XCTAssertFalse(connect.exists, "a release build without pricelabs offers Connect PriceLabs")
+            }
             XCTAssertEqual(run.app.state, .runningForeground, "the app stopped on Houses")
             run.app.buttons["Extensions"].firstMatch.click()
             let turnOff = run.app.buttons["Turn off"].firstMatch

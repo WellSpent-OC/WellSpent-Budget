@@ -20,6 +20,17 @@ public struct FeatureFlags: Sendable, Equatable {
     /// The environment variable to control Properties in staging.
     nonisolated public static let propertiesVariable = "WELLSPENT_FEATURE_PROPERTIES"
 
+    #if DEBUG
+    /// Test builds only: `WELLSPENT_FEATURE_PRICELABS=1` offers PriceLabs with
+    /// no mock. A release build is compiled without it and reads only its own
+    /// list (PROP-57), and the release check fails the build if this name is
+    /// in the app.
+    nonisolated public static let priceLabsVariable = "WELLSPENT_FEATURE_PRICELABS"
+
+    /// Test builds only: the stored default for PriceLabs.
+    public static let priceLabsDefaultsKey = "feature.pricelabs"
+    #endif
+
     /// The environment variable to control the Linux native GTK shell.
     nonisolated public static let nativeShellVariable = "WELLSPENT_FEATURE_NATIVE"
 
@@ -44,6 +55,7 @@ public struct FeatureFlags: Sendable, Equatable {
     public static let extensionsBundleName = "extensions"
     public static let warTableBundleName = "wartable"
     public static let propertiesBundleName = "properties"
+    public static let priceLabsBundleName = "pricelabs"
     public static let purchasesBundleName = PlanBuying.bundleName
     public static let nativeShellBundleName = "native"
 
@@ -56,6 +68,10 @@ public struct FeatureFlags: Sendable, Equatable {
     /// Whether Properties is on. If extensions are off, Properties is always off.
     public let isPropertiesEnabled: Bool
 
+    /// Whether Properties offers PriceLabs: Connect, Reconnect, the PriceLabs
+    /// line and Market. Off whenever Properties is off.
+    public let isPriceLabsEnabled: Bool
+
     /// Whether the app sells plans. Off, Choose a plan says "Coming soon".
     public let isPurchasingEnabled: Bool
 
@@ -67,12 +83,14 @@ public struct FeatureFlags: Sendable, Equatable {
         areExtensionsEnabled: Bool = false,
         isWarTableEnabled: Bool = false,
         isPropertiesEnabled: Bool = false,
+        isPriceLabsEnabled: Bool = false,
         isPurchasingEnabled: Bool = false,
         isNativeShellEnabled: Bool = false
     ) {
         self.areExtensionsEnabled = areExtensionsEnabled
         self.isWarTableEnabled = areExtensionsEnabled && isWarTableEnabled
         self.isPropertiesEnabled = areExtensionsEnabled && isPropertiesEnabled
+        self.isPriceLabsEnabled = areExtensionsEnabled && isPropertiesEnabled && isPriceLabsEnabled
         self.isPurchasingEnabled = isPurchasingEnabled
         self.isNativeShellEnabled = isNativeShellEnabled
     }
@@ -109,10 +127,20 @@ public struct FeatureFlags: Sendable, Equatable {
             if let stored = defaults?.object(forKey: defaultsKey) as? Bool { return stored }
             return bundleFeatures.contains(bundleName)
         }
+        /// PriceLabs, like purchases, can't be turned on in a release build by a
+        /// variable or a stored setting: there only the build's list speaks.
+        func priceLabs() -> Bool {
+            #if DEBUG
+            return flag(priceLabsVariable, priceLabsDefaultsKey, priceLabsBundleName)
+            #else
+            return bundleFeatures.contains(priceLabsBundleName)
+            #endif
+        }
         return FeatureFlags(
             areExtensionsEnabled: flag(extensionsVariable, extensionsDefaultsKey, extensionsBundleName),
             isWarTableEnabled: flag(warTableVariable, warTableDefaultsKey, warTableBundleName),
             isPropertiesEnabled: flag(propertiesVariable, propertiesDefaultsKey, propertiesBundleName),
+            isPriceLabsEnabled: priceLabs(),
             isPurchasingEnabled: PlanBuying.isOpen(processEnvironment: processEnvironment, defaults: defaults,
                                                    bundleFeatures: bundleFeatures),
             isNativeShellEnabled: flag(nativeShellVariable, nativeShellDefaultsKey, nativeShellBundleName)

@@ -21,7 +21,8 @@ final class OpenProperties {
         // A PriceLabs key goes in the desktop keyring, so it outlasts the app.
         // With no keyring answering, nil: it's kept in memory, as before.
         let secrets = KeyringSecretStore.reachable(service: LinuxSetup.environment.keychainService + ".extensions")
-        let properties = PropertiesLinux(host: AppExtensionHost(model: model), secrets: secrets)
+        let properties = PropertiesLinux(host: AppExtensionHost(model: model), secrets: secrets,
+                                         offersPriceLabs: LinuxSetup.features().isPriceLabsEnabled)
         made = (ObjectIdentifier(model), properties)
         return properties
     }

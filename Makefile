@@ -374,7 +374,7 @@ endif
 # private Properties package is linked from its checkout beside this one. Outside
 # the block above: `testflight` hands the twin its build number, and the twin needs
 # these too.
-TESTFLIGHT_FEATURES ?= extensions,properties
+TESTFLIGHT_FEATURES ?= extensions,properties,pricelabs
 TESTFLIGHT_PROPERTIES_PATH ?= $(HOME)/rvn/wellspent-properties
 TESTFLIGHT_OUT := .build/testflight
 TESTFLIGHT_APP := $(TESTFLIGHT_OUT)/WellSpent.app
@@ -385,7 +385,7 @@ testflight:
 	DEVELOPER_DIR=$(XCODE) WELLSPENT_ENV=live SIGN=appstore VERSION=$(TESTFLIGHT_VERSION) BUILD=$(TESTFLIGHT_BUILD) \
 		WELLSPENT_FEATURES="$(TESTFLIGHT_FEATURES)" WELLSPENT_PROPERTIES_PATH="$(TESTFLIGHT_PROPERTIES_PATH)" \
 		OUT=$(TESTFLIGHT_OUT) SCRATCH=.build/appstore PROFILE="$(PROFILE)" KEYINFO="$(KEYINFO)" scripts/make-app.sh
-	scripts/release-check.sh "$(TESTFLIGHT_APP)" "$(TESTFLIGHT_VERSION)" "$(TESTFLIGHT_BUILD)"
+	scripts/release-check.sh "$(TESTFLIGHT_APP)" "$(TESTFLIGHT_VERSION)" "$(TESTFLIGHT_BUILD)" "$(TESTFLIGHT_FEATURES)"
 	$(MAKE) release-twin TESTFLIGHT_VERSION=$(TESTFLIGHT_VERSION) TESTFLIGHT_BUILD=$(TESTFLIGHT_BUILD)
 	DEVELOPER_DIR=$(XCODE) KEYINFO="$(KEYINFO)" scripts/testflight.sh package "$(TESTFLIGHT_APP)" "$(TESTFLIGHT_PKG)"
 	DEVELOPER_DIR=$(XCODE) KEYINFO="$(KEYINFO)" scripts/testflight.sh validate "$(TESTFLIGHT_PKG)"
@@ -423,7 +423,7 @@ iphone-testflight: iphone-project
 	@# The release check reads the app inside the .ipa, the one that uploads, as
 	@# the export signed it, not the archive's.
 	rm -rf "$(IPHONE_TESTFLIGHT_OUT)/check" && unzip -q "$(IPHONE_TESTFLIGHT_IPA)" -d "$(IPHONE_TESTFLIGHT_OUT)/check"
-	scripts/release-check.sh "$(IPHONE_TESTFLIGHT_OUT)/check/Payload/WellSpentPhone.app" "$(TESTFLIGHT_VERSION)" "$(TESTFLIGHT_BUILD)"
+	scripts/release-check.sh "$(IPHONE_TESTFLIGHT_OUT)/check/Payload/WellSpentPhone.app" "$(TESTFLIGHT_VERSION)" "$(TESTFLIGHT_BUILD)" "$(TESTFLIGHT_FEATURES)"
 	DEVELOPER_DIR=$(XCODE) KEYINFO="$(KEYINFO)" PLATFORM=ios scripts/testflight.sh validate "$(IPHONE_TESTFLIGHT_IPA)"
 
 # Uploads the .ipa make iphone-testflight validated, and nothing else.

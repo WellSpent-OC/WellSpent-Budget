@@ -5,12 +5,16 @@
 # commit that ships. Any problem stops the build, so a wrong binary never
 # reaches App Store Connect.
 #
-#   scripts/release-check.sh APP VERSION BUILD
+#   scripts/release-check.sh APP VERSION BUILD [FEATURES]
+#
+# FEATURES, when given, is the list the build was asked for, such as
+# "extensions,properties,pricelabs": the app's WellSpentFeatures must hold
+# exactly those names, in any order.
 #
 # For both apps it checks the version and build number, the bundle ID, that the
 # build is live, that its code holds Apple's encryption only (crypto-check.sh)
 # and its export answer says so, that no test build launch variable is in it
-# (WELLSPENT_PRICELABS, WELLSPENT_PLAN_BUYING, WELLSPENT_AUTOSYNC_SECONDS), its one invite link type, and that the provisioning
+# (WELLSPENT_PRICELABS, WELLSPENT_FEATURE_PRICELABS, WELLSPENT_PLAN_BUYING, WELLSPENT_AUTOSYNC_SECONDS), its one invite link type, and that the provisioning
 # profile fits the app (profile-fit.sh).
 # For the Mac app: every icon size, the signature, and the sandbox. For the iPhone app, told apart by its Info.plist sitting at the
 # top of the app: iPhone only, the oldest iOS, the icon, the privacy file, a
@@ -21,6 +25,7 @@ set -eu
 app="${1:?usage: scripts/release-check.sh APP VERSION BUILD}"
 version="${2:?usage: scripts/release-check.sh APP VERSION BUILD}"
 build="${3:?usage: scripts/release-check.sh APP VERSION BUILD}"
+features="${4:-}"
 # An iPhone app keeps its Info.plist at the top, a Mac app in Contents.
 if [ -f "$app/Info.plist" ]; then
     platform=iphone
@@ -51,12 +56,19 @@ expect CFBundleShortVersionString "$version"
 expect CFBundleVersion "$build"
 expect CFBundleIdentifier app.wellspent.mac
 expect WellSpentEnvironment live
+# The features it was built with, such as pricelabs, which a release reads only
+# from this list.
+names() { printf '%s' "$1" | tr 'A-Z' 'a-z' | tr ',' '\n' | tr -d ' ' | grep -v '^$' | sort -u | tr '\n' ','; }
+if [ -n "$features" ]; then
+    built="$(value WellSpentFeatures "$plist")"
+    [ "$(names "$built")" = "$(names "$features")" ] || problem "WellSpentFeatures is \"$built\", not \"$features\""
+fi
 # Apple's encryption only, which the export answer counts on.
 "$(dirname "$0")/crypto-check.sh" "$app" || problem "the app holds encryption that is not Apple's own"
 # Test builds' launch variables are compiled out of a release, so nobody can
 # turn on test behaviour by launching the app with one. Their names in the app
 # mean a debug build, or a check left outside its #if DEBUG.
-for variable in WELLSPENT_PRICELABS WELLSPENT_PLAN_BUYING WELLSPENT_AUTOSYNC_SECONDS \
+for variable in WELLSPENT_PRICELABS WELLSPENT_FEATURE_PRICELABS WELLSPENT_PLAN_BUYING WELLSPENT_AUTOSYNC_SECONDS \
         WELLSPENT_CLOCK_FILE WELLSPENT_CLOCK_ANNOUNCES WELLSPENT_DEBUG_COUNTS_FILE \
         WELLSPENT_FAULT_FILE; do
     ! grep -r -a -q "$variable" "$app" || problem "the app reads $variable, a test build's launch variable"
