@@ -95,7 +95,8 @@ struct RootView: View {
                 case .properties:
                     if isPropertiesActive {
                         #if canImport(WellSpentPropertiesViews) && os(macOS)
-                        HousesTab(host: AppExtensionHost(model: workspace.model, lockedCard: lockedHouse))
+                        HousesTab(host: AppExtensionHost(model: workspace.model, lockedCard: lockedHouse),
+                                  offersPriceLabs: workspace.features.isPriceLabsEnabled)
                         #else
                         HousesPlaceholderView(
                             openCatalog: { activeExtension = .catalog },

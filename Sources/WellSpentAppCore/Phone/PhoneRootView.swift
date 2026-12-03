@@ -171,7 +171,8 @@ struct PhoneRootView: View {
                 if isPropertiesActive {
                     NavigationStack {
                         #if canImport(WellSpentPropertiesViews)
-                        PhoneHousesTab(host: AppExtensionHost(model: model, lockedCard: lockedHouse))
+                        PhoneHousesTab(host: AppExtensionHost(model: model, lockedCard: lockedHouse),
+                                       offersPriceLabs: workspace.features.isPriceLabsEnabled)
                         #else
                         HousesPlaceholderView(
                             openCatalog: { showingExtensionsCatalog = true },

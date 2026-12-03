@@ -131,6 +131,41 @@ struct FeatureFlagsTests {
                 "purchases doesn't need extensions")
     }
 
+    @Test func priceLabsIsOffUntilABuildListsIt() {
+        let properties: Set<String> = ["extensions", "properties"]
+        for environment in AppEnvironment.allCases {
+            #expect(!FeatureFlags.resolve(for: environment, defaults: nil, processEnvironment: [:],
+                                          bundleFeatures: properties).isPriceLabsEnabled)
+            #expect(FeatureFlags.resolve(for: environment, defaults: nil, processEnvironment: [:],
+                                         bundleFeatures: properties.union(["pricelabs"])).isPriceLabsEnabled)
+        }
+        #expect(!FeatureFlags.resolve(for: .live, defaults: nil, processEnvironment: [:],
+                                      bundleFeatures: ["extensions", "pricelabs"]).isPriceLabsEnabled,
+                "PriceLabs is part of Properties, so it is off while Properties is")
+        #expect(!FeatureFlags(areExtensionsEnabled: true, isPriceLabsEnabled: true).isPriceLabsEnabled)
+        #expect(FeatureFlags(areExtensionsEnabled: true, isPropertiesEnabled: true,
+                             isPriceLabsEnabled: true).isPriceLabsEnabled)
+    }
+
+    @Test func priceLabsReadsATestBuildsVariableAndStoredDefault() throws {
+        let properties: Set<String> = ["extensions", "properties"]
+        let on = FeatureFlags.resolve(for: .staging, defaults: nil,
+                                      processEnvironment: [FeatureFlags.priceLabsVariable: "1"],
+                                      bundleFeatures: properties)
+        #expect(on.isPriceLabsEnabled)
+        let off = FeatureFlags.resolve(for: .staging, defaults: nil,
+                                       processEnvironment: [FeatureFlags.priceLabsVariable: "0"],
+                                       bundleFeatures: properties.union(["pricelabs"]))
+        #expect(!off.isPriceLabsEnabled, "a test build's variable outranks the list, so a test can turn it off")
+
+        let suiteName = "test.flags.pricelabs.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
+        defaults.set(true, forKey: FeatureFlags.priceLabsDefaultsKey)
+        #expect(FeatureFlags.resolve(for: .staging, defaults: defaults, processEnvironment: [:],
+                                     bundleFeatures: properties).isPriceLabsEnabled)
+    }
+
     @Test func purchasesReadsATestBuildsVariableAndStoredDefault() throws {
         let on = FeatureFlags.resolve(for: .staging, defaults: nil,
                                       processEnvironment: [PlanBuying.variable: "1"], bundleFeatures: [])
