@@ -247,6 +247,10 @@ final class PhoneAccountTests: XCTestCase {
         // also takes the old title away.
         XCTAssertTrue(run.wait(for: run.element(AccessibilityID.toolbarAccount), until: "isHittable == true", timeout: 30),
                       "the sheet stayed open after Set password. On screen: \(run.visibleTexts())")
+        // On his budgets, signed in. The account is new and has no budget of
+        // its own, so that is Home with the signed-in foot, as ACCT-13 checks.
+        XCTAssertTrue(run.text(SyncWording.footer(signedIn: true)).waitForExistence(timeout: 30),
+                      "not signed in after Set password. On screen: \(run.visibleTexts())")
 
         // Scenario ACCT-17
         // 3. Change password says every other device will be signed out, and
@@ -286,6 +290,10 @@ final class PhoneAccountTests: XCTestCase {
         let address = StagingMailbox.freshAddress("iphone", for: "robin")
         try await StagingDesktop.confirmedAccount(address, password: Self.password, mailbox: mailbox)
         let run = launched()
+        // What this phone lists signed out: the samples, which nobody changed,
+        // so signing in leaves them on this phone.
+        let keptHere = Self.groupsListed(run)
+        XCTAssertFalse(keptHere.isEmpty, "Home listed no groups before signing in")
         try run.signIn(email: address, password: Self.password, server: mailbox.server)
         run.addGroup(named: "Mine")
         run.syncAndWait()
@@ -293,8 +301,9 @@ final class PhoneAccountTests: XCTestCase {
         // Scenario ACCT-13
         // 1. Signed in on another device too, which signs out everywhere: at
         // the phone's next sync the sign-in sheet opens by itself, with the
-        // address filled in and why. Signed in again, the account's group is
-        // back.
+        // address filled in and why, and behind it the list shows what this
+        // phone keeps when nobody is signed in. Signed in again, the
+        // account's group is back.
         let otherDevice = try SecondAccount(server: mailbox.server, settingsSuite: "app.wellspent.uitest.robin")
         try await otherDevice.signIn(email: address, password: Self.password)
         try await otherDevice.sync.signOutEverywhere()
@@ -303,6 +312,9 @@ final class PhoneAccountTests: XCTestCase {
         XCTAssertTrue(run.text(signedOut).waitForExistence(timeout: 30),
                       "the sign-in did not open by itself. On screen: \(run.visibleTexts())")
         XCTAssertEqual(run.fieldText(AccessibilityID.accountEmail), address, "the address is not filled in")
+        let behind = Self.groupsListed(run)
+        XCTAssertEqual(behind, keptHere, "behind the sign-in, the list is not what this phone keeps signed out")
+        XCTAssertFalse(behind.contains(AccessibilityID.sidebarGroup("Mine")), "the account's group is listed behind the sign-in")
         run.paste(Self.password, into: AccessibilityID.accountPassword)
         run.tap(AccessibilityID.accountSubmit)
         XCTAssertTrue(run.text(SyncWording.footer(signedIn: true)).waitForExistence(timeout: 30), "signing in again did not finish")
@@ -311,6 +323,14 @@ final class PhoneAccountTests: XCTestCase {
         // 2. Tidy.
         run.signOut()
         await otherDevice.cleanUp()
+    }
+
+    /// The groups Home lists, by their identifiers, whether drawn or not.
+    @MainActor
+    private static func groupsListed(_ run: PhoneTestApp) -> Set<String> {
+        let rows = run.app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", AccessibilityID.sidebarGroup("")))
+        return Set(rows.allElementsBoundByIndex.map(\.identifier))
     }
 
     // MARK: - An account made on another computer, its email not confirmed
