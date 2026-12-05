@@ -321,9 +321,7 @@ final class PhoneNewAccountTests: XCTestCase {
     /// address confirmed from staging's mailbox. This phone signs in to it.
     @MainActor
     private static func accountElsewhere(_ address: String, _ mailbox: StagingMailbox) async throws {
-        let elsewhere = try await StagingDesktop.connect(at: mailbox.server)
-        _ = try await elsewhere.signUp(email: address, password: password, deviceLabel: "Robin's other computer")
-        try await elsewhere.verifyEmail(code: try await mailbox.code(for: address, timeout: 30))
+        try await StagingDesktop.confirmedAccount(address, password: password, mailbox: mailbox)
     }
 
     // MARK: - Joining with a new account
