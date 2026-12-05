@@ -55,9 +55,12 @@ final class PhoneExtensionsTests: XCTestCase {
         // 2. Extensions Catalog opens
         XCTAssertTrue(run.text("Extensions").waitForExistence(timeout: 5))
         XCTAssertTrue(run.text("WarTable").exists)
-        // The card is listed by name whatever its status; with the flag off
-        // it reads "Coming later".
-        XCTAssertTrue(run.text("Properties").exists)
+        // Every extension is behind its own flag, and the catalog lists only
+        // those whose flag is on (ops#456): WarTable is on here, Properties
+        // and the planned ones are off.
+        for name in ["Properties", "Settle", "Debt in one place", "Business tools", "Tasks", "Coming later"] {
+            XCTAssertFalse(run.text(name).exists, "the catalog lists \(name) with its flag off")
+        }
 
         // 3. Turn on WarTable
         let turnOn = run.button("Turn on")

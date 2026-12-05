@@ -62,8 +62,12 @@ class Properties(unittest.TestCase):
         app = launch_fresh(self, extensions=True, properties=False)
         self.assertFalse(app.shows("Houses", role="push button"))
         app.button("Extensions", within=app.main).press()
-        app.wait_shows("Properties", within=app.main, role="label")
-        app.wait_shows("Coming later", within=app.main, role="label")
+        # Every extension is behind its own flag, and the catalog lists only
+        # those whose flag is on (ops#456): no Properties card, and none of the
+        # planned ones.
+        app.wait_shows("Extensions", within=app.main, role="label")
+        for name in ("Properties", "Settle", "Debt in one place", "Business tools", "Tasks", "Coming later"):
+            self.assertFalse(app.shows(name, within=app.main, role="label"), f"the catalog lists {name} with its flag off")
         self.assertFalse(app.shows("Turn on", within=app.main, role="push button"))
         self.assertFalse(app.shows("Open Houses", within=app.main, role="push button"))
 

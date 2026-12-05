@@ -36,6 +36,26 @@ final class PropertiesOffTests: XCTestCase {
         XCTAssertTrue(run.element(AccessibilityID.entryMerchant).waitForExistence(timeout: 10), "no entry sheet")
         XCTAssertFalse(run.element(AccessibilityID.entryLink).exists, "the entry sheet has a House row with Properties off")
     }
+
+    /// Every extension is behind its own flag, and the catalog lists only those
+    /// whose flag is on (ops#456). With only extensions on, nothing is listed:
+    /// not Properties, and none of the planned ones.
+    @MainActor
+    func testTheCatalogListsOnlyExtensionsWhoseFlagIsOn() throws {
+        let run = try TestApp()
+        Self.dataRootPath = run.dataRoot.path
+        run.app.launchEnvironment[FeatureFlags.extensionsVariable] = "1"
+        run.launch()
+        let extensions = run.app.buttons["Extensions"].firstMatch
+        XCTAssertTrue(extensions.waitForExistence(timeout: 15), "no Extensions on the rail")
+        extensions.click()
+        XCTAssertTrue(run.app.staticTexts["Extensions"].firstMatch.waitForExistence(timeout: 10),
+                      "the catalog didn't open. On screen: \(run.visibleTexts())")
+        for name in ["Properties", "Settle", "Debt in one place", "Business tools", "Tasks", "Coming later"] {
+            XCTAssertFalse(run.app.staticTexts[name].firstMatch.exists,
+                           "the catalog lists \(name) with its flag off. On screen: \(run.visibleTexts())")
+        }
+    }
 }
 
 // The Properties card and the Houses tab come with the private package, so this

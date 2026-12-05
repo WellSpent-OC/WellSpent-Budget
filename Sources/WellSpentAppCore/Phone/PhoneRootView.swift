@@ -239,6 +239,7 @@ struct PhoneRootView: View {
                 showingExtensionsCatalog = false
                 activeExtension = .properties
             },
+            plannedExtensions: workspace.features.plannedExtensions,
             done: {
                 showingExtensionsCatalog = false
             }

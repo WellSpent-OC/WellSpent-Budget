@@ -165,6 +165,7 @@ struct RootView: View {
                             isWarTableAvailable: workspace.features.isWarTableEnabled,
                             isPropertiesEnabled: isPropertiesActive,
                             isPropertiesAvailable: workspace.features.isPropertiesEnabled,
+                            plannedExtensions: workspace.features.plannedExtensions,
                             installWarTable: {
                                 isWarTableInstalled = true
                                 activeExtension = .warTable

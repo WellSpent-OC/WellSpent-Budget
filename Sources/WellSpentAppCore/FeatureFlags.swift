@@ -59,6 +59,13 @@ public struct FeatureFlags: Sendable, Equatable {
     public static let purchasesBundleName = PlanBuying.bundleName
     public static let nativeShellBundleName = "native"
 
+    /// The extensions still being planned, each behind its own flag, off by
+    /// default. Its name is the flag's name in a build's list; its variable
+    /// is WELLSPENT_FEATURE_ and the name in capitals, and its stored default
+    /// "feature." and the name. The catalog lists one only while its flag is
+    /// on (ops#456).
+    public static let plannedExtensionNames = ["settle", "debt", "business", "tasks"]
+
     /// Whether App Extensions, including the activity rail and catalog, are on.
     public let areExtensionsEnabled: Bool
 
@@ -72,6 +79,10 @@ public struct FeatureFlags: Sendable, Equatable {
     /// line and Market. Off whenever Properties is off.
     public let isPriceLabsEnabled: Bool
 
+    /// The planned extensions whose flag is on, by name. Empty whenever
+    /// extensions are off.
+    public let plannedExtensions: Set<String>
+
     /// Whether the app sells plans. Off, Choose a plan says "Coming soon".
     public let isPurchasingEnabled: Bool
 
@@ -84,6 +95,7 @@ public struct FeatureFlags: Sendable, Equatable {
         isWarTableEnabled: Bool = false,
         isPropertiesEnabled: Bool = false,
         isPriceLabsEnabled: Bool = false,
+        plannedExtensions: Set<String> = [],
         isPurchasingEnabled: Bool = false,
         isNativeShellEnabled: Bool = false
     ) {
@@ -91,6 +103,7 @@ public struct FeatureFlags: Sendable, Equatable {
         self.isWarTableEnabled = areExtensionsEnabled && isWarTableEnabled
         self.isPropertiesEnabled = areExtensionsEnabled && isPropertiesEnabled
         self.isPriceLabsEnabled = areExtensionsEnabled && isPropertiesEnabled && isPriceLabsEnabled
+        self.plannedExtensions = areExtensionsEnabled ? plannedExtensions : []
         self.isPurchasingEnabled = isPurchasingEnabled
         self.isNativeShellEnabled = isNativeShellEnabled
     }
@@ -141,6 +154,9 @@ public struct FeatureFlags: Sendable, Equatable {
             isWarTableEnabled: flag(warTableVariable, warTableDefaultsKey, warTableBundleName),
             isPropertiesEnabled: flag(propertiesVariable, propertiesDefaultsKey, propertiesBundleName),
             isPriceLabsEnabled: priceLabs(),
+            plannedExtensions: Set(plannedExtensionNames.filter {
+                flag("WELLSPENT_FEATURE_\($0.uppercased())", "feature.\($0)", $0)
+            }),
             isPurchasingEnabled: PlanBuying.isOpen(processEnvironment: processEnvironment, defaults: defaults,
                                                    bundleFeatures: bundleFeatures),
             isNativeShellEnabled: flag(nativeShellVariable, nativeShellDefaultsKey, nativeShellBundleName)
