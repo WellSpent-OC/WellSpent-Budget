@@ -400,6 +400,44 @@ class CheckBoxByLabel(unittest.TestCase):
                       "the box beside Pool House's label wasn't the one found")
 
 
+class MenusLeftOpen(unittest.TestCase):
+    """A menu must be closed before another opens, since one copy's open menu
+    keeps every copy's menus from opening on the test display (ops#452: a
+    group's menu stayed open after a sync replaced its button, and the next
+    More never opened)."""
+
+    def copy_with_a_menu(self):
+        """A running copy whose menu shows in its windows, and closes on
+        Escape. Reading through the button finds nothing, as after a redraw."""
+        app = quit_app(0)
+        app.process = unittest.mock.Mock(poll=lambda: None)
+        showing = ["the group's menu"]
+        app.pressed = []
+
+        def key(*keys):
+            app.pressed.append(keys)
+            if keys == ("Escape",):
+                showing.clear()
+        app.key = key
+        app.showing_menus = lambda: list(showing)
+        return app
+
+    def test_closing_a_menu_whose_button_was_redrawn_still_closes_it(self):
+        app = self.copy_with_a_menu()
+        with unittest.mock.patch.object(wellspent_ui, "_menu_open", lambda button: False):
+            app.close_menu(object())
+        self.assertEqual([("Escape",)], app.pressed, "the menu was left open")
+        self.assertEqual([], app.showing_menus())
+
+    def test_a_menu_no_step_remembers_is_closed_before_the_next_opens(self):
+        app = self.copy_with_a_menu()
+        with unittest.mock.patch.object(wellspent_ui, "_OPEN_MENUS", []), \
+                unittest.mock.patch.object(wellspent_ui, "_LAUNCHED", [app], create=True), \
+                unittest.mock.patch.object(wellspent_ui, "_menu_open", lambda button: False):
+            wellspent_ui.close_open_menus()
+        self.assertEqual([("Escape",)], app.pressed, "a copy's open menu was left open")
+
+
 class Recording:
     """A button or a field that writes down what was done to it."""
 
