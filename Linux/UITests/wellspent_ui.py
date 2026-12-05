@@ -486,6 +486,8 @@ class App:
              'export GNOME_KEYRING_CONTROL; exec "$0" "$@"',
              self.path, *arguments],
             env=dict(env, WELLSPENT_UI_BUS_FILE=bus_file), stdout=self.log, stderr=self.log)
+        if self not in _LAUNCHED:
+            _LAUNCHED.append(self)
         self.pid = self.until(lambda: _child_named(self.process.pid, os.path.basename(self.path)), "the app to start")
         self.session_bus = self.until(lambda: _read(bus_file), "the app's session bus")
         self.until(lambda: self._root() is not None and self.windows(), "the window to open")
@@ -960,20 +962,37 @@ class App:
 
     def close_menu(self, button):
         """Closes the open menu of `button` without picking anything, as
-        Escape does, and waits until it is gone. On a slow machine Escape can
-        come before the menu has the keyboard, so it is sent again."""
+        Escape does, and waits until no menu shows in this app. That is read
+        from the app's windows, not only through the button: a sync can
+        replace the button while its menu stays open, and the old button then
+        finds no menu (ops#452). On a slow machine Escape can come before the
+        menu has the keyboard, so it is sent again."""
+        def gone():
+            return not _menu_open(button) and not self.showing_menus()
         for _ in range(3):
-            if not _menu_open(button):
+            if gone():
                 break
             self.key("Escape")
             try:
-                self.until(lambda: not _menu_open(button), "the menu to close", wait=3)
+                self.until(gone, "the menu to close", wait=3)
                 break
             except ScreenError:
                 pass
         else:
-            self.until(lambda: not _menu_open(button), f"{button!r}'s menu to close")
+            self.until(gone, f"{button!r}'s menu to close")
         _forget_menu(button)
+
+    def showing_menus(self):
+        """Every menu showing in this app's windows, read fresh from its root."""
+        root = self._root()
+        if root is None:
+            return []
+        try:
+            return [menu for menu in Element(self, root).all("menu") if menu.showing]
+        except Exception as error:
+            if _absent(error):
+                return []
+            raise
 
     def group_menu(self, name):
         """Opens a group's ⋯ menu, and gives back its button for `pick`."""
@@ -1603,6 +1622,9 @@ _ACCOUNTS = {}
 # The menus a step opened and has not closed yet, as (app, button): see
 # `App.open_menu`.
 _OPEN_MENUS = []
+# Every copy of the app launched in this run, so a menu one of them left open
+# is found even when no step remembers opening it.
+_LAUNCHED = []
 
 
 def _menu_open(button):
@@ -1628,12 +1650,20 @@ def _forget_menu(button):
 
 
 def close_open_menus():
-    """Closes every menu a step left open, in every copy of the app."""
+    """Closes every menu left open, in every copy of the app: each one a step
+    remembers opening, then any other still showing in a copy's windows. One
+    copy's open menu keeps every copy's menus from opening (ops#452)."""
     for app, button in list(_OPEN_MENUS):
         if app.process is None or app.process.poll() is not None:
             _forget_menu(button)
             continue
         app.close_menu(button)
+    for app in list(_LAUNCHED):
+        if app.process is None or app.process.poll() is not None:
+            continue
+        if app.showing_menus():
+            # No button is known, so only the app's windows say it's gone.
+            app.close_menu(None)
 # Names no earlier test in the run has used.
 _NAME_NUMBERS = itertools.count(1)
 
