@@ -979,9 +979,17 @@ jobs:
     # grew from 32 to 34, but each row batch lengthens the tests themselves:
     # a look's test step went from 90 to 140 minutes to 135 to 160, about 6
     # minutes a batch. The same tests swing up to 50 minutes between runners,
-    # so a slow one would pass 180 before the iPhone rows are done. Split each
-    # look in two once one passes 200.
-    timeout-minutes: 240
+    # so a slow one would pass 180 before the iPhone rows are done.
+    #
+    # Both looks passed 200 on 12-05 (207 dark, 203 light, one second try
+    # each). The fix is still to split each look in two. That needs
+    # PhoneHousesTests, 129 of those minutes, cut into two classes in
+    # Properties first, and it is planned in ops#419. Until then the limit is
+    # 330, under GitHub's 360 for a hosted job: a job stopped at its limit
+    # gets no retry, so the whole look would go red with nothing to read, and
+    # 330 leaves room for retries on a slow night. This job runs only nightly
+    # and by hand, so no queue limit applies.
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
