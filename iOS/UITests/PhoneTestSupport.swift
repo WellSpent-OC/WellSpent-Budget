@@ -203,11 +203,14 @@ final class PhoneTestApp {
 
     /// Scrolls the list until an element shows. A list draws only the rows
     /// on screen, so one further down does not exist until it is scrolled to.
+    /// The way down and the way back up each have `timeout` to themselves.
+    /// `now` is the clock both limits are read from: only this step's own
+    /// test passes one.
     @discardableResult
-    func scrollTo(_ identifier: String, timeout: TimeInterval = 30) -> XCUIElement {
+    func scrollTo(_ identifier: String, timeout: TimeInterval = 30, now: () -> Date = { Date() }) -> XCUIElement {
         let target = element(identifier)
         let list = app.collectionViews.firstMatch
-        let deadline = Date().addingTimeInterval(timeout)
+        let downBy = now().addingTimeInterval(timeout)
         // Where the list stands now: its first drawn row, and where its top
         // edge is. The way back up returns here exactly, never past it, so
         // a list that began at its top is not pulled, and signed in a pull
@@ -219,12 +222,16 @@ final class PhoneTestApp {
         // runner had not drawn yet, such as an invitation's buttons on Home,
         // would otherwise be swiped off the top and never found.
         var swipes = 0
-        while !target.exists, Date() < deadline, swipes < 6 {
+        while !target.exists, now() < downBy, swipes < 6 {
             if list.exists { list.swipeUp() } else { app.swipeUp() }
             swipes += 1
         }
+        // The way back up has the limit to itself. Under one limit for both
+        // ways, a slow runner used it all on the six swipes down, and a thing
+        // above where the list stood was never reached (ops#424).
+        let backBy = now().addingTimeInterval(timeout)
         swipes = 0
-        while !target.exists, Date() < deadline, swipes < 8 {
+        while !target.exists, now() < backBy, swipes < 8 {
             guard list.exists else { app.swipeDown(); swipes += 1; continue }
             let first = list.cells.element(boundBy: 0)
             if let anchorID, let anchorTop, first.exists, first.identifier == anchorID {
