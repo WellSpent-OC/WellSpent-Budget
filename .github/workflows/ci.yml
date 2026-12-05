@@ -54,7 +54,10 @@ jobs:
   unit-tests:
     name: Unit tests
     runs-on: macos-latest
-    timeout-minutes: 25
+    # The tests have taken up to 14 minutes and the coverage build up to 6.
+    timeout-minutes: 35
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percent }}
     steps:
       - uses: actions/checkout@v4
 
@@ -97,32 +100,51 @@ jobs:
       - name: Integration tests
         run: cd Server && swift test --filter IntegrationTests
 
-  # Gate 2. Runs only if the tests pass, because a coverage number from a failing
-  # suite means nothing.
-  coverage:
-    name: Coverage floor
-    needs: unit-tests
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Select the newest Xcode on the image
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-
-      - name: Cache SwiftPM
+      # Gate 2, the coverage floor. It is the last step because a coverage
+      # number from a failing suite means nothing: a failed step above stops
+      # the job before this one.
+      #
+      # It is measured here and not on a Mac of its own. GitHub can drop any
+      # Mac job when its Macs are short, and one dropped job fails the run, so
+      # a run asks for as few Macs as it can.
+      #
+      # The coverage build has its own folder and its own cache. Built into
+      # .build it would replace the plain build with the measuring one, and the
+      # next run's tests would build everything again.
+      - name: Cache the coverage build
         uses: actions/cache@v4
         with:
-          path: .build
-          key: spm-cov-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
-          restore-keys: spm-cov-${{ runner.os }}-
+          path: .build-coverage
+          key: spm-coverage-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
+          restore-keys: spm-coverage-${{ runner.os }}-
 
       # Covers the library targets. WellSpentApp is an executable with no test
       # target depending on it, so it is not linked into the test binary and
       # cannot be measured here. See scripts/coverage.sh and STATUS.md. The
       # floor is coverage.sh's own, 90 percent, the sign-off rule's number.
       - name: Line coverage
-        run: ./scripts/coverage.sh
+        id: coverage
+        run: FLAGS="--build-path .build-coverage" ./scripts/coverage.sh
+
+  # The check that main's rules require by name. The measuring is the last step
+  # of Unit tests, and this job says its number, on Linux, so a run does not
+  # ask for a second Mac. No number means the measuring step did not run, and
+  # that fails here: the floor cannot pass by being left out.
+  coverage:
+    name: Coverage floor
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Line coverage, as measured in Unit tests
+        env:
+          PERCENT: ${{ needs.unit-tests.outputs.coverage }}
+        run: |
+          if [ -z "$PERCENT" ]; then
+            echo "::error::Unit tests gave no coverage number. Its Line coverage step must run scripts/coverage.sh."
+            exit 1
+          fi
+          printf 'Line coverage: %.2f%%, at or above the floor. Measured in the Unit tests job.\n' "$PERCENT"
 
   # The server ships as a Linux container, and nothing else in this workflow
   # compiles it for Linux. A macOS build passing says nothing about whether
