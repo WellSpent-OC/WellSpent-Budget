@@ -8,6 +8,8 @@ struct ExtensionsCatalogView: View {
     var isWarTableAvailable: Bool = true
     var isPropertiesEnabled: Bool = false
     var isPropertiesAvailable: Bool = true
+    /// The planned extensions whose flag is on (FeatureFlags.plannedExtensions).
+    var plannedExtensions: Set<String> = []
     var installWarTable: @MainActor @Sendable () -> Void
     var openWarTable: @MainActor @Sendable () -> Void
     var turnOnProperties: @MainActor @Sendable () -> Void = {}
@@ -18,7 +20,8 @@ struct ExtensionsCatalogView: View {
         ExtensionCatalog.items(
             platform: "linux",
             isWarTableEnabled: isWarTableAvailable,
-            isPropertiesEnabled: isPropertiesAvailable
+            isPropertiesEnabled: isPropertiesAvailable,
+            plannedExtensions: plannedExtensions
         )
     }
 

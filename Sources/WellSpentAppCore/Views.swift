@@ -122,7 +122,8 @@ struct RootView: View {
                         isPropertiesInstalled: isPropertiesActive,
                         isPropertiesAvailable: workspace.features.isPropertiesEnabled,
                         toggleProperties: { setProperties(on: !isPropertiesActive) },
-                        openProperties: { activeExtension = .properties }
+                        openProperties: { activeExtension = .properties },
+                        plannedExtensions: workspace.features.plannedExtensions
                     )
                 case .warTable:
                     if workspace.features.isWarTableEnabled {

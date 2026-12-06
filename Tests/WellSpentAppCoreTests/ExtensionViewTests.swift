@@ -78,7 +78,7 @@ struct ExtensionViewTests {
         var toggled = false
         var opened = false
 
-        // Off the flag: no switch, the card says it is coming.
+        // Off the flag: no Properties card at all, and no switch (ops#456).
         let planned = ExtensionsCatalogView(
             isWarTableInstalled: false, isWarTableAvailable: false,
             toggleWarTable: {}, openWarTable: {},
@@ -86,9 +86,8 @@ struct ExtensionViewTests {
             toggleProperties: { toggled = true }, openProperties: { opened = true }
         )
         let plannedText = try planned.inspect().findAll(ViewType.Text.self).map { try $0.string() }
-        #expect(plannedText.contains("Properties"))
-        #expect(plannedText.contains("$5 a house a month, billed yearly"))
-        #expect(plannedText.contains("Coming later"))
+        #expect(!plannedText.contains("Properties"))
+        #expect(!plannedText.contains("Coming later"))
         #expect(throws: (any Error).self) { try planned.inspect().find(button: "Turn on") }
 
         // On the flag: Turn on, then Open and Turn off.
@@ -109,6 +108,9 @@ struct ExtensionViewTests {
         )
         let onText = try on.inspect().findAll(ViewType.Text.self).map { try $0.string() }
         #expect(onText.contains("Turned on"))
+        // The card's words (ops#449).
+        #expect(onText.contains("Free for 1 property. More properties come with a paid plan."))
+        #expect(onText.contains(ExtensionCatalog.propertiesSummary))
         try on.inspect().find(button: "Open").tap()
         #expect(opened)
     }
@@ -139,7 +141,8 @@ struct ExtensionViewTests {
         let text = try catalog.inspect().findAll(ViewType.Text.self).map { try $0.string() }
         #expect(text.contains("Extensions"))
         #expect(text.contains("WarTable"))
-        #expect(text.contains(where: { $0.contains("Properties") }))
+        // Properties' flag is off here, so its card isn't listed (ops#456).
+        #expect(!text.contains(where: { $0.contains("Properties") }))
         #expect(text.contains("Available"))
 
         // Tap Turn on

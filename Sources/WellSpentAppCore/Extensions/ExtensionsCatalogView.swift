@@ -12,6 +12,8 @@ public struct ExtensionsCatalogView: View {
     public var isPropertiesAvailable: Bool
     public var toggleProperties: @MainActor () -> Void
     public var openProperties: @MainActor () -> Void
+    /// The planned extensions whose flag is on (FeatureFlags.plannedExtensions).
+    public var plannedExtensions: Set<String>
     public var done: (@MainActor () -> Void)?
 
     public init(
@@ -23,6 +25,7 @@ public struct ExtensionsCatalogView: View {
         isPropertiesAvailable: Bool = false,
         toggleProperties: @escaping @MainActor () -> Void = {},
         openProperties: @escaping @MainActor () -> Void = {},
+        plannedExtensions: Set<String> = [],
         done: (@MainActor () -> Void)? = nil
     ) {
         self.isWarTableInstalled = isWarTableInstalled
@@ -33,16 +36,17 @@ public struct ExtensionsCatalogView: View {
         self.isPropertiesAvailable = isPropertiesAvailable
         self.toggleProperties = toggleProperties
         self.openProperties = openProperties
+        self.plannedExtensions = plannedExtensions
         self.done = done
     }
 
     private var items: [ExtensionCatalogItem] {
         #if os(iOS)
         ExtensionCatalog.items(platform: "ios", isWarTableEnabled: isWarTableAvailable,
-                               isPropertiesEnabled: isPropertiesAvailable)
+                               isPropertiesEnabled: isPropertiesAvailable, plannedExtensions: plannedExtensions)
         #else
         ExtensionCatalog.items(platform: "macos", isWarTableEnabled: isWarTableAvailable,
-                               isPropertiesEnabled: isPropertiesAvailable)
+                               isPropertiesEnabled: isPropertiesAvailable, plannedExtensions: plannedExtensions)
         #endif
     }
 
