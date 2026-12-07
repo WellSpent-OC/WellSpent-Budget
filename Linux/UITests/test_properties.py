@@ -17,7 +17,8 @@ class Properties(unittest.TestCase):
 
         app.button("Extensions", within=app.main).press()
         app.wait_shows("Properties", within=app.main, role="label")
-        app.wait_shows("$5 a house a month, billed yearly", within=app.main, role="label")
+        # The card's price line, as the plans say it (ops#449).
+        app.wait_shows("Free for 1 property. More properties come with a paid plan.", within=app.main, role="label")
         app.button("Turn on", within=app.main).press()
         app.wait_shows("Houses", role="push button")
         app.picture("desktop-houses")
