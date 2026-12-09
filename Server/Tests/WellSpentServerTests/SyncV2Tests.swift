@@ -508,6 +508,10 @@ private func record(_ value: RepeatRule, lamport: UInt64, on device: Device) thr
     Rec(id: value.id.uuid, type: "repeatRule", budgetID: value.budgetID.uuid, lamport: lamport,
         clientID: device.clientID, isDeleted: value.isDeleted, body: try json(value))
 }
+private func record(_ value: Loan, lamport: UInt64, on device: Device) throws -> Rec {
+    Rec(id: value.id.uuid, type: "loan", budgetID: value.budgetID?.uuid, lamport: lamport,
+        clientID: device.clientID, isDeleted: value.isDeleted, body: try json(value))
+}
 private func setting(in groupID: UUID, sourceKey: String? = "listing-1") -> ExtensionSetting {
     ExtensionSetting(groupID: GroupID(groupID), extensionID: "test.extension", kind: "house", sourceKey: sourceKey,
                      body: #"{"name":"Studio"}"#)
@@ -624,6 +628,74 @@ struct ExtensionRecordsV2Tests {
             let refused = try #require(try await push([try record(rule, lamport: 4, on: other)], to: groupID,
                                                       from: other, on: app).1)
             #expect(refused.rejected[rule.id.uuid.uuidString] == "only its owner or a manager can change it")
+        }
+    }
+}
+
+
+/// The loan: a new core record kind the server takes before any app writes it.
+@Suite("Server, loans", .serialized)
+struct LoanV2Tests {
+    private func loan(in groupID: UUID) -> Loan {
+        Loan(groupID: GroupID(groupID), kind: "mortgage", name: "Home loan",
+             amount: Money(minorUnits: 30_000_000), startDate: Date(timeIntervalSince1970: 1_700_000_000),
+             rateMilliPercent: 6875)
+    }
+
+    @Test func aLoanBelongsToWhoeverFirstStoresItAndEveryoneSeesIt() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan", on: app)
+            let member = try await join("v2-loan-member@example.com", level: .write, group: groupID,
+                                        invitedBy: founder, on: app)
+            let other = try await join("v2-loan-other@example.com", level: .write, group: groupID,
+                                       invitedBy: founder, on: app)
+            var value = loan(in: groupID)
+            var sent = try record(value, lamport: 3, on: member)
+            var object = try #require(try JSONSerialization.jsonObject(with: Data(sent.body.utf8)) as? [String: Any])
+            object["aKindFromLater"] = "x"
+            sent.body = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+            let accepted = try #require(try await push([sent], to: groupID, from: member, on: app).1)
+            #expect(accepted.rejected.isEmpty)
+
+            let seen = try #require(try await pull(groupID, as: other, on: app).1?.records.first {
+                $0.id == value.id.uuid
+            })
+            #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(seen.body.utf8)).createdBy
+                    == UserID(member.user))
+            let kept = try #require(try JSONSerialization.jsonObject(with: Data(seen.body.utf8)) as? [String: Any])
+            #expect(kept["aKindFromLater"] as? String == "x", "fields this build does not know survive")
+
+            value.name = "Taken"
+            let refused = try #require(try await push([try record(value, lamport: 4, on: other)], to: groupID,
+                                                      from: other, on: app).1)
+            #expect(refused.rejected[value.id.uuid.uuidString] == "only its owner or a manager can change it")
+        }
+    }
+
+    @Test func aLoanMustNameItsOwnGroupAndANewKindStaysOpen() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan-open", on: app)
+            var elsewhere = loan(in: UUID())
+            var later = loan(in: groupID)
+            later.kind = "studentLoan"
+            elsewhere.name = "Not here"
+            let reply = try #require(try await push([try record(elsewhere, lamport: 3, on: founder),
+                                                     try record(later, lamport: 3, on: founder)],
+                                                    to: groupID, from: founder, on: app).1)
+            #expect(reply.rejected[elsewhere.id.uuid.uuidString] == "the record does not match where it was sent")
+            #expect(reply.rejected[later.id.uuid.uuidString] == nil)
+        }
+    }
+
+    @Test func aTypeNobodyKnowsIsStillRefused() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan-unknown", on: app)
+            let value = loan(in: groupID)
+            let made = try record(value, lamport: 3, on: founder)
+            let sent = Rec(id: made.id, type: "mortgageTwo", budgetID: made.budgetID, lamport: 3,
+                           clientID: founder.clientID, isDeleted: false, body: made.body)
+            let reply = try #require(try await push([sent], to: groupID, from: founder, on: app).1)
+            #expect(reply.rejected[value.id.uuid.uuidString] == "unknown record type")
         }
     }
 }
