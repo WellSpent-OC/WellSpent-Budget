@@ -161,8 +161,8 @@ public final class InMemoryReadableServer: @unchecked Sendable {
     private static let minPassword = 10, maxPassword = 128
     private static let maxInviteDays = 30, defaultInviteDays = 7
     private static let maxRecordsPerPush = 500, maxPullPage = 500, maxBodyBytes = 64 * 1024
-    private static let alwaysVisible: Set<RecordType> = [.groupMeta, .budget, .memberProfile, .extensionSetting, .loan]
-    private static let owned: Set<RecordType> = [.transaction, .receipt, .statement, .repeatRule, .loan]
+    private static let alwaysVisible: Set<RecordType> = [.groupMeta, .budget, .memberProfile, .extensionSetting, .loan, .home]
+    private static let owned: Set<RecordType> = [.transaction, .receipt, .statement, .repeatRule, .loan, .home]
     private static let grantable: Set<AccessLevel> = [.read, .write, .manage, .admin]
     static let groupDeletedRefusal = "the group has been deleted"
 
@@ -726,6 +726,9 @@ public final class InMemoryReadableServer: @unchecked Sendable {
         case .loan:
             guard let value = try? decoder.decode(Loan.self, from: data) else { return nil }
             return (value.id.uuid, value.groupID, value.budgetID, nil)
+        case .home:
+            guard let value = try? decoder.decode(Home.self, from: data) else { return nil }
+            return (value.id.uuid, value.groupID, nil, nil)
         default:
             return nil
         }
@@ -848,13 +851,12 @@ public final class InMemoryReadableServer: @unchecked Sendable {
                         body = String(decoding: stamped, as: UTF8.self)
                     }
                 }
-                if type == .repeatRule || type == .loan {
+                if type == .repeatRule || type == .loan || type == .home {
                     guard let claim = try? RecordCodec.decoder.decode(OwnerClaim.self, from: Data(body.utf8)) else {
                         refuse("the record does not match where it was sent"); continue
                     }
                     if let claimed = claim.createdBy, claimed != owner {
-                        refuse(type == .loan ? "a loan keeps the owner it was made with"
-                                             : "a repeat keeps the owner it was made with"); continue
+                        refuse(type.keepsOwnerRefusal); continue
                     }
                     if claim.createdBy == nil {
                         guard let stamped = RecordCodec.stampingOwner(Data(body.utf8), owner: owner) else {

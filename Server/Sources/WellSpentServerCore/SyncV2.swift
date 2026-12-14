@@ -65,11 +65,11 @@ enum SyncRulesV2 {
     /// member needs these to make sense of anything.
     static let alwaysVisible: [String] = [RecordType.groupMeta.rawValue, RecordType.budget.rawValue,
                                           RecordType.memberProfile.rawValue, RecordType.extensionSetting.rawValue,
-                                          RecordType.loan.rawValue]
+                                          RecordType.loan.rawValue, RecordType.home.rawValue]
 
     /// Records that belong to whoever first stored them: someone at Add may
     /// change only their own, a manager anyone's.
-    static let owned: Set<RecordType> = [.transaction, .receipt, .statement, .repeatRule, .loan]
+    static let owned: Set<RecordType> = [.transaction, .receipt, .statement, .repeatRule, .loan, .home]
 
     static let groupDeletedRefusal = "the group has been deleted"
 }
@@ -115,6 +115,9 @@ private struct ReadableBinding {
         case .loan:
             guard let value = try? decoder.decode(Loan.self, from: body) else { return nil }
             (id, group, budget, profileUser) = (value.id.uuid, value.groupID, value.budgetID, nil)
+        case .home:
+            guard let value = try? decoder.decode(Home.self, from: body) else { return nil }
+            (id, group, budget, profileUser) = (value.id.uuid, value.groupID, nil, nil)
         default:
             return nil
         }
@@ -363,13 +366,12 @@ private func applyPushV2(_ records: [SyncRecordV2], groupID: UUID, user: UUID, p
         }
         // A repeat or a loan belongs to whoever first stores it, the same way,
         // since only its owner's devices make a repeat's transactions.
-        if type == .repeatRule || type == .loan {
+        if type == .repeatRule || type == .loan || type == .home {
             guard let claim = try? RecordCodec.decoder.decode(OwnerClaim.self, from: Data(body.utf8)) else {
                 refuse("the record does not match where it was sent"); continue
             }
             if let claimed = claim.createdBy, claimed.uuid != owner {
-                refuse(type == .loan ? "a loan keeps the owner it was made with"
-                                     : "a repeat keeps the owner it was made with"); continue
+                refuse(type.keepsOwnerRefusal); continue
             }
             if claim.createdBy == nil {
                 guard let stamped = RecordCodec.stampingOwner(Data(body.utf8), owner: UserID(owner)) else {

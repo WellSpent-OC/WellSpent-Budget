@@ -324,6 +324,18 @@ It is not kept here, where every pull request would change the same lines.
 | PLAN-17 | Before the app sells plans, Choose a plan says "Coming soon" | Mac, Linux, iPhone | Mac, Linux, iPhone |
 | PLAN-18 | A group past the free plan says it's only on this device | Mac, Linux, iPhone | Mac, Linux, iPhone |
 
+### [Loans.md](Loans.md)
+
+| ID | Scenario | Platforms | Has a test on |
+| - | - | - | - |
+| LOAN-01 | The server takes a loan, and a kind added later | Server | Server |
+| LOAN-02 | Everyone in the group sees a loan | Server | Server |
+| LOAN-03 | Only its owner or a manager changes a loan | Server | Server |
+| LOAN-04 | A loan keeps the owner it was made with | Server | Server |
+| LOAN-05 | A loan stays in its own group, and unknown types are still refused | Server | Server |
+| LOAN-06 | A home is stored the same way | Server | Server |
+| LOAN-07 | A payment's link to its loan travels through the server | Server | Server |
+
 ### [Locks.md](Locks.md)
 
 | ID | Scenario | Platforms | Has a test on |
