@@ -52,6 +52,35 @@ public struct Loan: SyncedRecord, Equatable {
         }
     }
 
+    /// The kinds of HELOC minimum payment this build knows. Open, like `Kind`.
+    public struct MinimumRule: Codable, Sendable, Equatable {
+        public static let interestOnly = "interestOnly"
+        public static let percentOfBalance = "percentOfBalance"
+        public static let fixedAmount = "fixedAmount"
+
+        public var kind: String
+        /// Thousandths of a percent of the balance, for `percentOfBalance`.
+        public var percentMilli: Int?
+        /// The amount, for `fixedAmount`.
+        public var amount: Money?
+
+        public init(kind: String, percentMilli: Int? = nil, amount: Money? = nil) {
+            self.kind = kind
+            self.percentMilli = percentMilli
+            self.amount = amount
+        }
+    }
+
+    /// A new rate from a date on, as the person typed it.
+    public struct RateChange: Codable, Sendable, Equatable {
+        public var date: Date
+        public var rateMilliPercent: Int
+        public init(date: Date, rateMilliPercent: Int) {
+            self.date = date
+            self.rateMilliPercent = rateMilliPercent
+        }
+    }
+
     public var id: RecordID
     public var groupID: GroupID
     /// Who added it, stamped on the first push, as on a transaction. It never changes.
@@ -62,9 +91,11 @@ public struct Loan: SyncedRecord, Equatable {
     /// The last four characters of the loan or card number, never the whole number.
     public var accountLast4: String?
     /// The starting amount, or the credit limit for a HELOC or a card.
-    public var amount: Money
-    public var startDate: Date
-    public var rateMilliPercent: Int
+    public var amount: Money?
+    public var startDate: Date?
+    /// Nil means no rate was typed, which is not the same as 0%.
+    public var rateMilliPercent: Int?
+    public var rateChanges: [RateChange]
     public var rateIsFixed: Bool
     /// The length of a fixed loan, in months.
     public var termMonths: Int?
@@ -72,6 +103,8 @@ public struct Loan: SyncedRecord, Equatable {
     public var paymentAmount: Money?
     /// The part of the payment that is tax and insurance, not the loan.
     public var escrowAmount: Money?
+    /// Paid each month on top of the payment, against the balance.
+    public var extraAmount: Money?
     /// The day of the month it is due. 32 means the month's last day, as `RepeatRule.day`.
     public var paymentDay: Int?
     /// The repeat that makes the payment. Its bills are the loan's regular payments.
@@ -86,6 +119,7 @@ public struct Loan: SyncedRecord, Equatable {
     public var drawPeriodEnd: Date?
     public var repayMonths: Int?
     public var draws: [Draw]
+    public var minimumRule: MinimumRule?
     /// "I use this as my checking account": its room counts as cash you can spend.
     public var usedAsChecking: Bool
 
@@ -94,6 +128,9 @@ public struct Loan: SyncedRecord, Equatable {
     public var minimumAmount: Money?
     public var promoEnd: Date?
     public var promoRateMilliPercent: Int?
+    /// A store card that charges the interest back if the balance isn't paid
+    /// off by `promoEnd`.
+    public var chargesBackInterest: Bool
 
     // A pay later plan.
     /// "month" today. "twoWeeks" waits for a repeat that can make one.
@@ -105,8 +142,8 @@ public struct Loan: SyncedRecord, Equatable {
 
     public static var recordType: RecordType { .loan }
 
-    public init(groupID: GroupID, kind: String, name: String, amount: Money, startDate: Date,
-                rateMilliPercent: Int, rateIsFixed: Bool = true, id: RecordID = RecordID(),
+    public init(groupID: GroupID, kind: String, name: String, amount: Money? = nil, startDate: Date? = nil,
+                rateMilliPercent: Int? = nil, rateIsFixed: Bool = true, id: RecordID = RecordID(),
                 createdAt: Date = Date(), updatedAt: Date = Date()) {
         self.id = id
         self.groupID = groupID
@@ -118,7 +155,9 @@ public struct Loan: SyncedRecord, Equatable {
         self.rateIsFixed = rateIsFixed
         statements = []
         draws = []
+        rateChanges = []
         usedAsChecking = false
+        chargesBackInterest = false
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         isDeleted = false
@@ -132,6 +171,7 @@ public struct Loan: SyncedRecord, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, groupID, createdBy, kind, name, lender, accountLast4, amount, startDate, rateMilliPercent,
+             rateChanges, extraAmount, minimumRule, chargesBackInterest,
              rateIsFixed, termMonths, paymentAmount, escrowAmount, paymentDay, paymentRepeatID, budgetID,
              placeLink, statements, drawPeriodEnd, repayMonths, draws, usedAsChecking, statementCloseDay,
              minimumAmount, promoEnd, promoRateMilliPercent, installmentEvery, createdAt, updatedAt, isDeleted
@@ -147,9 +187,13 @@ public struct Loan: SyncedRecord, Equatable {
         name = try c.decode(String.self, forKey: .name)
         lender = try c.decodeIfPresent(String.self, forKey: .lender)
         accountLast4 = try c.decodeIfPresent(String.self, forKey: .accountLast4)
-        amount = try c.decode(Money.self, forKey: .amount)
-        startDate = try c.decode(Date.self, forKey: .startDate)
-        rateMilliPercent = try c.decode(Int.self, forKey: .rateMilliPercent)
+        amount = try c.decodeIfPresent(Money.self, forKey: .amount)
+        startDate = try c.decodeIfPresent(Date.self, forKey: .startDate)
+        rateMilliPercent = try c.decodeIfPresent(Int.self, forKey: .rateMilliPercent)
+        rateChanges = try c.decodeIfPresent([RateChange].self, forKey: .rateChanges) ?? []
+        extraAmount = try c.decodeIfPresent(Money.self, forKey: .extraAmount)
+        minimumRule = try c.decodeIfPresent(MinimumRule.self, forKey: .minimumRule)
+        chargesBackInterest = try c.decodeIfPresent(Bool.self, forKey: .chargesBackInterest) ?? false
         rateIsFixed = try c.decodeIfPresent(Bool.self, forKey: .rateIsFixed) ?? true
         termMonths = try c.decodeIfPresent(Int.self, forKey: .termMonths)
         paymentAmount = try c.decodeIfPresent(Money.self, forKey: .paymentAmount)

@@ -666,9 +666,13 @@ struct LoanV2Tests {
             let mortgage = loan(in: groupID)
             let later = loan(in: groupID, kind: "studentLoan")
             let sent = try withExtra(try record(mortgage, lamport: 3, on: leslie), "aFieldFromLater", "x")
-            let reply = try #require(try await push([sent, try record(later, lamport: 3, on: leslie)],
+            let bare = Loan(groupID: GroupID(groupID), kind: "heloc", name: "Line")
+            let reply = try #require(try await push([sent, try record(later, lamport: 3, on: leslie),
+                                                     try record(bare, lamport: 3, on: leslie)],
                                                     to: groupID, from: leslie, on: app).1)
             #expect(reply.rejected.isEmpty)
+            let plain = try #require(try await stored(bare.id.uuid, in: groupID, as: leslie, on: app))
+            #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(plain.body.utf8)).rateMilliPercent == nil)
             let kept = try #require(try await stored(mortgage.id.uuid, in: groupID, as: leslie, on: app))
             let object = try #require(try JSONSerialization.jsonObject(with: Data(kept.body.utf8)) as? [String: Any])
             #expect(object["aFieldFromLater"] as? String == "x")

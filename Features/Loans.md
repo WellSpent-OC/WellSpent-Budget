@@ -10,6 +10,7 @@ Platforms: Server
 - When Leslie's app sends a mortgage with a name, an amount and a rate
 - Then the server stores it and sends back no refusal
 - And it holds a kind the apps do not know yet, such as "studentLoan", the same way
+- And it holds a loan with only a name and a kind, with no rate kept as no rate
 - And a field this version of the server has never heard of comes back exactly as it was sent
 
 ## LOAN-02 Everyone in the group sees a loan

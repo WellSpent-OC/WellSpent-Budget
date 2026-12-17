@@ -56,6 +56,27 @@ struct LoanRecordTests {
         #expect(!read.isKnownKind)
     }
 
+    @Test func theExtraTheRuleAndTheRateChangesKeepThroughSync() throws {
+        var heloc = Loan(groupID: group, kind: Loan.Kind.heloc, name: "HELOC", rateMilliPercent: 8250)
+        heloc.extraAmount = Money(minorUnits: 20_000)
+        heloc.minimumRule = .init(kind: Loan.MinimumRule.percentOfBalance, percentMilli: 1500)
+        heloc.rateChanges = [.init(date: day, rateMilliPercent: 7750)]
+        heloc.chargesBackInterest = true
+        #expect(try roundTrip(heloc) == heloc)
+    }
+
+    /// A name and a kind are enough, and no rate is not 0%.
+    @Test func aLoanWithNoTermsKeepsThemUnknown() throws {
+        let bare = try roundTrip(Loan(groupID: group, kind: Loan.Kind.heloc, name: "HELOC"))
+        #expect(bare.amount == nil)
+        #expect(bare.startDate == nil)
+        #expect(bare.rateMilliPercent == nil)
+        #expect(bare.rateChanges.isEmpty)
+        #expect(!bare.chargesBackInterest)
+        let free = Loan(groupID: group, kind: Loan.Kind.payLater, name: "Sofa", rateMilliPercent: 0)
+        #expect(try roundTrip(free).rateMilliPercent == 0)
+    }
+
     /// A loan with only what the first build writes still reads: lists are
     /// empty and switches off.
     @Test func fieldsLeftOutReadAsEmptyAndOff() throws {
