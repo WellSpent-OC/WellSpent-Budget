@@ -9,7 +9,7 @@ import WellSpentStore
 import WellSpentSync
 
 /// A clock a test moves by hand, for the workspace to read.
-private final class HandClock: @unchecked Sendable {
+final class HandClock: @unchecked Sendable {
     var date: Date
     init(_ date: Date) { self.date = date }
     var clock: AppClock { AppClock(isPinned: true) { [self] in date } }
