@@ -161,8 +161,8 @@ public final class InMemoryReadableServer: @unchecked Sendable {
     private static let minPassword = 10, maxPassword = 128
     private static let maxInviteDays = 30, defaultInviteDays = 7
     private static let maxRecordsPerPush = 500, maxPullPage = 500, maxBodyBytes = 64 * 1024
-    private static let alwaysVisible: Set<RecordType> = [.groupMeta, .budget, .memberProfile, .extensionSetting]
-    private static let owned: Set<RecordType> = [.transaction, .receipt, .statement, .repeatRule]
+    private static let alwaysVisible: Set<RecordType> = [.groupMeta, .budget, .memberProfile, .extensionSetting, .loan, .home]
+    private static let owned: Set<RecordType> = [.transaction, .receipt, .statement, .repeatRule, .loan, .home]
     private static let grantable: Set<AccessLevel> = [.read, .write, .manage, .admin]
     static let groupDeletedRefusal = "the group has been deleted"
 
@@ -723,6 +723,12 @@ public final class InMemoryReadableServer: @unchecked Sendable {
         case .repeatRule:
             guard let value = try? decoder.decode(RepeatRule.self, from: data) else { return nil }
             return (value.id.uuid, value.groupID, value.budgetID, nil)
+        case .loan:
+            guard let value = try? decoder.decode(Loan.self, from: data) else { return nil }
+            return (value.id.uuid, value.groupID, value.budgetID, nil)
+        case .home:
+            guard let value = try? decoder.decode(Home.self, from: data) else { return nil }
+            return (value.id.uuid, value.groupID, nil, nil)
         default:
             return nil
         }
@@ -770,7 +776,7 @@ public final class InMemoryReadableServer: @unchecked Sendable {
             for record in incoming {
                 func refuse(_ reason: String) { rejected[record.id] = reason }
                 let type = record.type
-                guard type.isKnown else { refuse("unknown record type"); continue }
+                guard type.isAcceptedByServer else { refuse("unknown record type"); continue }
                 guard record.body.utf8.count <= Self.maxBodyBytes else { refuse("the record is too large"); continue }
                 guard let inside = Self.binding(record.body, type: type), inside.id == record.id.uuid,
                       inside.group == groupID, inside.budget == record.budgetID else {
@@ -845,14 +851,14 @@ public final class InMemoryReadableServer: @unchecked Sendable {
                         body = String(decoding: stamped, as: UTF8.self)
                     }
                 }
-                if type == .repeatRule {
-                    guard let rule = try? RecordCodec.decoder.decode(RepeatRule.self, from: Data(body.utf8)) else {
+                if type == .repeatRule || type == .loan || type == .home {
+                    guard let claim = try? RecordCodec.decoder.decode(OwnerClaim.self, from: Data(body.utf8)) else {
                         refuse("the record does not match where it was sent"); continue
                     }
-                    if let claimed = rule.createdBy, claimed != owner {
-                        refuse("a repeat keeps the owner it was made with"); continue
+                    if let claimed = claim.createdBy, claimed != owner {
+                        refuse(type.keepsOwnerRefusal); continue
                     }
-                    if rule.createdBy == nil {
+                    if claim.createdBy == nil {
                         guard let stamped = RecordCodec.stampingOwner(Data(body.utf8), owner: owner) else {
                             refuse("the record does not match where it was sent"); continue
                         }

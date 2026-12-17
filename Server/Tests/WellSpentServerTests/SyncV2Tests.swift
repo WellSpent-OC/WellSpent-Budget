@@ -508,6 +508,14 @@ private func record(_ value: RepeatRule, lamport: UInt64, on device: Device) thr
     Rec(id: value.id.uuid, type: "repeatRule", budgetID: value.budgetID.uuid, lamport: lamport,
         clientID: device.clientID, isDeleted: value.isDeleted, body: try json(value))
 }
+private func record(_ value: Loan, lamport: UInt64, on device: Device) throws -> Rec {
+    Rec(id: value.id.uuid, type: "loan", budgetID: value.budgetID?.uuid, lamport: lamport,
+        clientID: device.clientID, isDeleted: value.isDeleted, body: try json(value))
+}
+private func record(_ value: Home, lamport: UInt64, on device: Device) throws -> Rec {
+    Rec(id: value.id.uuid, type: "home", budgetID: nil, lamport: lamport,
+        clientID: device.clientID, isDeleted: value.isDeleted, body: try json(value))
+}
 private func setting(in groupID: UUID, sourceKey: String? = "listing-1") -> ExtensionSetting {
     ExtensionSetting(groupID: GroupID(groupID), extensionID: "test.extension", kind: "house", sourceKey: sourceKey,
                      body: #"{"name":"Studio"}"#)
@@ -624,6 +632,190 @@ struct ExtensionRecordsV2Tests {
             let refused = try #require(try await push([try record(rule, lamport: 4, on: other)], to: groupID,
                                                       from: other, on: app).1)
             #expect(refused.rejected[rule.id.uuid.uuidString] == "only its owner or a manager can change it")
+        }
+    }
+}
+
+
+/// Loans and homes: new core record kinds the server takes before any app
+/// writes them. Features/Loans.md.
+@Suite("Server, loans and homes", .serialized)
+struct LoanV2Tests {
+    private func loan(in groupID: UUID, kind: String = "mortgage") -> Loan {
+        Loan(groupID: GroupID(groupID), kind: kind, name: "Home loan",
+             amount: Money(minorUnits: 30_000_000), startDate: Date(timeIntervalSince1970: 1_700_000_000),
+             rateMilliPercent: 6875)
+    }
+    private func withExtra(_ sent: Rec, _ key: String, _ value: Any) throws -> Rec {
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(sent.body.utf8)) as? [String: Any])
+        object[key] = value
+        return Rec(id: sent.id, type: sent.type, budgetID: sent.budgetID, lamport: sent.lamport,
+                   clientID: sent.clientID, isDeleted: sent.isDeleted,
+                   body: String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self))
+    }
+    private func stored(_ id: UUID, in groupID: UUID, as device: Device, on app: Application) async throws -> Rec? {
+        try await pull(groupID, as: device, on: app).1?.records.first { $0.id == id }
+    }
+
+    // Scenario LOAN-01
+    @Test func theServerTakesALoanAndAKindAddedLater() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan-take", on: app)
+            let leslie = try await join("v2-loan-take-leslie@example.com", level: .write, group: groupID,
+                                        invitedBy: founder, on: app)
+            let mortgage = loan(in: groupID)
+            let later = loan(in: groupID, kind: "studentLoan")
+            let sent = try withExtra(try record(mortgage, lamport: 3, on: leslie), "aFieldFromLater", "x")
+            let bare = Loan(groupID: GroupID(groupID), kind: "heloc", name: "Line")
+            let reply = try #require(try await push([sent, try record(later, lamport: 3, on: leslie),
+                                                     try record(bare, lamport: 3, on: leslie)],
+                                                    to: groupID, from: leslie, on: app).1)
+            #expect(reply.rejected.isEmpty)
+            let plain = try #require(try await stored(bare.id.uuid, in: groupID, as: leslie, on: app))
+            #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(plain.body.utf8)).rateMilliPercent == nil)
+            let kept = try #require(try await stored(mortgage.id.uuid, in: groupID, as: leslie, on: app))
+            let object = try #require(try JSONSerialization.jsonObject(with: Data(kept.body.utf8)) as? [String: Any])
+            #expect(object["aFieldFromLater"] as? String == "x")
+            let other = try #require(try await stored(later.id.uuid, in: groupID, as: leslie, on: app))
+            #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(other.body.utf8)).kind == "studentLoan")
+        }
+    }
+
+    // Scenario LOAN-02
+    @Test func everyoneInTheGroupSeesALoan() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan-see", on: app)
+            let leslie = try await join("v2-loan-see-leslie@example.com", level: .write, group: groupID,
+                                        invitedBy: founder, on: app)
+            let robin = try await join("v2-loan-see-robin@example.com", level: .write, history: "fromNow",
+                                       group: groupID, invitedBy: founder, on: app)
+            // Stored before Robin joined would be hidden if loans followed history,
+            // so store it first, then check he still gets it.
+            let value = loan(in: groupID)
+            try await pushAll([try record(value, lamport: 3, on: leslie)], to: groupID, from: leslie, on: app)
+            #expect(try await stored(value.id.uuid, in: groupID, as: robin, on: app) != nil)
+        }
+    }
+
+    // Scenario LOAN-03
+    @Test func onlyItsOwnerOrAManagerChangesALoan() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan-owner", on: app)
+            let leslie = try await join("v2-loan-owner-leslie@example.com", level: .write, group: groupID,
+                                        invitedBy: founder, on: app)
+            let other = try await join("v2-loan-owner-other@example.com", level: .write, group: groupID,
+                                       invitedBy: founder, on: app)
+            let manager = try await join("v2-loan-owner-manager@example.com", level: .manage, group: groupID,
+                                         invitedBy: founder, on: app)
+            var value = loan(in: groupID)
+            try await pushAll([try record(value, lamport: 3, on: leslie)], to: groupID, from: leslie, on: app)
+
+            value.name = "Taken"
+            let refused = try #require(try await push([try record(value, lamport: 4, on: other)], to: groupID,
+                                                      from: other, on: app).1)
+            #expect(refused.rejected[value.id.uuid.uuidString] == "only its owner or a manager can change it")
+            let unchanged = try #require(try await stored(value.id.uuid, in: groupID, as: leslie, on: app))
+            #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(unchanged.body.utf8)).name == "Home loan")
+
+            let allowed = try #require(try await push([try record(value, lamport: 5, on: manager)], to: groupID,
+                                                      from: manager, on: app).1)
+            #expect(allowed.rejected.isEmpty)
+            let changed = try #require(try await stored(value.id.uuid, in: groupID, as: leslie, on: app))
+            #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(changed.body.utf8)).name == "Taken")
+        }
+    }
+
+    // Scenario LOAN-04
+    @Test func aLoanKeepsTheOwnerItWasMadeWith() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan-keep", on: app)
+            let leslie = try await join("v2-loan-keep-leslie@example.com", level: .write, group: groupID,
+                                        invitedBy: founder, on: app)
+            let value = loan(in: groupID)
+            try await pushAll([try record(value, lamport: 3, on: leslie)], to: groupID, from: leslie, on: app)
+            let kept = try #require(try await stored(value.id.uuid, in: groupID, as: leslie, on: app))
+            #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(kept.body.utf8)).createdBy
+                    == UserID(leslie.user))
+
+            var claimed = loan(in: groupID)
+            claimed.createdBy = UserID(UUID())
+            let refused = try #require(try await push([try record(claimed, lamport: 3, on: leslie)],
+                                                      to: groupID, from: leslie, on: app).1)
+            #expect(refused.rejected[claimed.id.uuid.uuidString] == "a loan keeps the owner it was made with")
+        }
+    }
+
+    // Scenario LOAN-05
+    @Test func aLoanStaysInItsOwnGroupAndUnknownTypesAreStillRefused() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, _) = try await setUp("v2-loan-group", on: app)
+            let elsewhere = loan(in: UUID())
+            let made = try record(loan(in: groupID), lamport: 3, on: founder)
+            let unknown = Rec(id: made.id, type: "mortgageTwo", budgetID: nil, lamport: 3,
+                              clientID: founder.clientID, isDeleted: false, body: made.body)
+            let reply = try #require(try await push([try record(elsewhere, lamport: 3, on: founder), unknown],
+                                                    to: groupID, from: founder, on: app).1)
+            #expect(reply.rejected[elsewhere.id.uuid.uuidString] == "the record does not match where it was sent")
+            #expect(reply.rejected[unknown.id.uuidString] == "unknown record type")
+        }
+    }
+
+    // Scenario LOAN-06
+    @Test func aHomeIsStoredTheSameWay() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, budget) = try await setUp("v2-home", on: app)
+            let leslie = try await join("v2-home-leslie@example.com", level: .write, group: groupID,
+                                        invitedBy: founder, on: app)
+            let other = try await join("v2-home-other@example.com", level: .write, history: "fromNow",
+                                       group: groupID, invitedBy: founder, on: app)
+            var home = Home(groupID: GroupID(groupID), name: "Our house")
+            let rule = RecordID()
+            home.incomeRepeatIDs = [rule]
+            home.costBudgetIDs = [budget.id]
+            home.values = [Home.Value(date: Date(timeIntervalSince1970: 1_700_000_000),
+                                      value: Money(minorUnits: 50_000_000))]
+            let accepted = try #require(try await push([try record(home, lamport: 3, on: leslie)], to: groupID,
+                                                       from: leslie, on: app).1)
+            #expect(accepted.rejected.isEmpty)
+            let seen = try #require(try await stored(home.id.uuid, in: groupID, as: other, on: app))
+            let read = try RecordCodec.decoder.decode(Home.self, from: Data(seen.body.utf8))
+            #expect(read.createdBy == UserID(leslie.user))
+            #expect(read.incomeRepeatIDs == [rule] && read.costBudgetIDs == [budget.id] && read.values == home.values)
+
+            home.name = "Taken"
+            let refused = try #require(try await push([try record(home, lamport: 4, on: other)], to: groupID,
+                                                      from: other, on: app).1)
+            #expect(refused.rejected[home.id.uuid.uuidString] == "only its owner or a manager can change it")
+
+            let away = Home(groupID: GroupID(), name: "Not here")
+            let wrong = try #require(try await push([try record(away, lamport: 3, on: leslie)], to: groupID,
+                                                    from: leslie, on: app).1)
+            #expect(wrong.rejected[away.id.uuid.uuidString] == "the record does not match where it was sent")
+        }
+    }
+
+    // Scenario LOAN-07
+    @Test func aPaymentsLinkToItsLoanTravelsThroughTheServer() async throws {
+        try await withV2App { app, _ in
+            let (founder, groupID, budget) = try await setUp("v2-loan-link", on: app)
+            let leslie = try await join("v2-loan-link-leslie@example.com", level: .write, group: groupID,
+                                        invitedBy: founder, on: app)
+            let robin = try await join("v2-loan-link-robin@example.com", level: .write, group: groupID,
+                                       invitedBy: founder, on: app)
+            let loanID = UUID().uuidString
+            let linked = spend("Mortgage payment", 166_667, in: budget)
+            let plain = spend("Water", 4_000, in: budget)
+            let sent = try withExtra(try record(linked, lamport: 3, on: leslie), "loanID", loanID)
+            let reply = try #require(try await push([sent, try record(plain, lamport: 3, on: leslie)],
+                                                    to: groupID, from: leslie, on: app).1)
+            #expect(reply.rejected.isEmpty)
+
+            let seen = try #require(try await stored(linked.id.uuid, in: groupID, as: robin, on: app))
+            let object = try #require(try JSONSerialization.jsonObject(with: Data(seen.body.utf8)) as? [String: Any])
+            #expect(object["loanID"] as? String == loanID)
+            let older = try #require(try await stored(plain.id.uuid, in: groupID, as: robin, on: app))
+            let olderObject = try #require(try JSONSerialization.jsonObject(with: Data(older.body.utf8)) as? [String: Any])
+            #expect(olderObject["loanID"] == nil)
         }
     }
 }

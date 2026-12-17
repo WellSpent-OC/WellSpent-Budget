@@ -387,4 +387,27 @@ struct ExtensionRecordServerTests {
         let refused = try await other.push([try wire(rule, budget: home.budget.id, lamport: 4)], group: home.group.id)
         #expect(refused.rejected[rule.id] != nil)
     }
+
+    @Test func aLoanAndAHomeBelongToWhoeverFirstStoresThem() async throws {
+        let home = try await Household()
+        let (member, memberID) = try await home.member("member@example.com", level: .write)
+        let (other, _) = try await home.member("other@example.com", level: .write)
+        var loan = Loan(groupID: home.group.id, kind: "mortgage", name: "Home loan",
+                        amount: Money(minorUnits: 30_000_000), startDate: Date(timeIntervalSince1970: 1_700_000_000),
+                        rateMilliPercent: 6875)
+        var place = Home(groupID: home.group.id, name: "Our house")
+        let first = try await member.push([try wire(loan, lamport: 3), try wire(place, lamport: 3)],
+                                          group: home.group.id)
+        #expect(first.accepted.sorted { $0.uuid.uuidString < $1.uuid.uuidString }
+                == [loan.id, place.id].sorted { $0.uuid.uuidString < $1.uuid.uuidString })
+        let pulled = try await other.pull(group: home.group.id, since: 0, limit: 100).records
+        let body = try #require(pulled.first { $0.id == loan.id }?.body)
+        #expect(try RecordCodec.decoder.decode(Loan.self, from: Data(body.utf8)).createdBy == memberID)
+        #expect(pulled.contains { $0.id == place.id })
+        loan.name = "Taken"
+        place.name = "Taken"
+        let refused = try await other.push([try wire(loan, lamport: 4), try wire(place, lamport: 4)],
+                                           group: home.group.id)
+        #expect(refused.rejected[loan.id] != nil && refused.rejected[place.id] != nil)
+    }
 }
