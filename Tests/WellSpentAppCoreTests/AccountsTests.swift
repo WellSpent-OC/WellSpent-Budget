@@ -599,11 +599,14 @@ struct SampleBudgetTests {
         let day: (Int, Int) -> Date = { calendar.date(from: DateComponents(year: 2026, month: $0, day: $1, hour: 12))! }
         let desktop = Mac()
         let transport = StubReadableTransport(server: laptop.transport.server)
+        // Signing in builds a new model, so the date is the workspace's clock,
+        // not one model's: otherwise the new one catches up on the real day.
+        let hand = HandClock(day(11, 14))
         let app = try Workspace.launch(accounts: desktop.accounts, defaults: desktop.defaults,
-                                       makeTransport: { _ in transport })
+                                       makeTransport: { _ in transport },
+                                       clock: hand.clock)
         let trip = try #require(app.model.addGroup(named: "Road trip"))
         let fuel = try #require(app.model.addBudget(named: "Fuel", limit: .dollars(300), in: trip))
-        app.model.today = { day(11, 14) }
         app.model.addRepeatingTransaction(merchant: "Parking", amount: .dollars(20), date: day(11, 14), note: "", budget: fuel)
         #expect(try app.model.store.repeatRules(in: trip).first?.createdBy == nil, "signed out, it has no owner yet")
 
@@ -612,7 +615,7 @@ struct SampleBudgetTests {
         let me = try #require(app.sync.userID)
         #expect(try app.model.store.repeatRules(in: trip).first?.createdBy == me)
 
-        app.model.today = { day(12, 20) }
+        hand.date = day(12, 20)
         #expect(app.model.makeDueRepeats(), "December's bill comes on this device")
         #expect(try app.model.store.transactions(in: fuel, period: nil).filter { $0.merchant == "Parking" }.count == 2)
     }
