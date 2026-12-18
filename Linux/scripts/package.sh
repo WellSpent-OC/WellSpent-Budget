@@ -100,6 +100,15 @@ sed -e "s/@NAME@/$NAME/g" -e "s/@SLUG@/$SLUG/g" -e "s/@APPID@/$APPID/g" -e "s/@S
     Linux/scripts/install.sh.in > "$DEST/install.sh"
 chmod +x "$DEST/install.sh" "$DEST/$SLUG"
 
+# A package that still reads a test build's launch variable is a debug build, or
+# has a check left outside its #if DEBUG. The same list and check as the Mac's
+# and iPhone's release-check.sh. Nothing is left to publish when it fails.
+if ! scripts/test-names-check.sh "$DEST"; then
+    rm -rf "$DEST"
+    echo "Not packaged: the build reads a test build's launch variable." >&2
+    exit 1
+fi
+
 # Named for the release and the chip it runs on, such as
 # wellspent-0.4.0-linux-x86_64.tar.gz. It unpacks to the plain $SLUG folder.
 TARBALL="$OUT/$SLUG-$VERSION-linux-$(uname -m).tar.gz"

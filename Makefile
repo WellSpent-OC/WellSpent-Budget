@@ -101,6 +101,7 @@ script-test:
 	scripts/ui-test-outcome-test.sh
 	scripts/pre-push-test.sh
 	scripts/fresh-test-accounts-test.sh
+	scripts/test-names-check-test.sh
 	scripts/linux-release-test.sh
 	scripts/apt-install-test.sh
 
