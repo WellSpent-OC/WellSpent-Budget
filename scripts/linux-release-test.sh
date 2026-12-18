@@ -49,7 +49,8 @@ check "$(cat "$repo/Linux/scripts/ran" 2>/dev/null)" "live 0.4.0 $flags" \
 
 # package.sh, with a stand-in swift that makes the app and its resources.
 pack="$tmp/pack"
-mkdir -p "$pack/Linux/scripts" "$pack/Design/AppIcon" "$tmp/bin" "$tmp/build"
+mkdir -p "$pack/Linux/scripts" "$pack/scripts" "$pack/Design/AppIcon" "$tmp/bin" "$tmp/build"
+cp "$root/scripts/test-names-check.sh" "$root/scripts/test-only-names.txt" "$pack/scripts/"
 cp "$root/Linux/scripts/package.sh" "$root/Linux/scripts/install.sh.in" "$pack/Linux/scripts/"
 echo '<svg/>' > "$pack/Design/AppIcon/AppIcon.svg"
 cat > "$tmp/bin/swift" <<EOF
@@ -57,6 +58,7 @@ cat > "$tmp/bin/swift" <<EOF
 for argument in "\$@"; do [ "\$argument" = --show-bin-path ] && { echo "$tmp/build"; exit 0; }; done
 mkdir -p "$tmp/build/WellSpentLinux_WellSpentLinux.resources"
 printf '#!/bin/sh\n' > "$tmp/build/WellSpentLinux"
+[ -z "\${STANDIN_NAME:-}" ] || printf '%s\n' "\$STANDIN_NAME" >> "$tmp/build/WellSpentLinux"
 EOF
 printf '#!/bin/sh\nexit 0\n' > "$tmp/bin/strip"
 chmod +x "$tmp/bin/swift" "$tmp/bin/strip"
@@ -69,6 +71,16 @@ check "$(ls "$pack/Linux/dist" | grep -c "^wellspent-staging-0.4.0-linux-$(uname
 
 (cd "$pack" && PATH="$tmp/bin:$PATH" WELLSPENT_ENV=staging Linux/scripts/package.sh) > "$tmp/out" 2>&1
 check "$(cat "$resources/version" 2>/dev/null)" 0.0.0-dev "with no version, it's a development build"
+
+# A package whose binary still reads a test build's launch variable, as a debug
+# build or a check left outside its #if DEBUG would, is refused: named, and with
+# no package left to publish. A clean one, above, went through.
+code=0
+(cd "$pack" && STANDIN_NAME=WELLSPENT_CLOCK_FILE PATH="$tmp/bin:$PATH" WELLSPENT_ENV=live WELLSPENT_PROPERTIES_PATH=none VERSION=0.4.0 Linux/scripts/package.sh) > "$tmp/out" 2>&1 || code=$?
+check "$code" 1 "a package that reads a test launch variable stops the build"
+check "$(grep -c 'reads WELLSPENT_CLOCK_FILE' "$tmp/out")" 1 "and names the variable"
+check "$(ls "$pack/Linux/dist" | grep -c '^wellspent-0.4.0')" 0 "and leaves nothing to publish"
+check "$([ -e "$pack/Linux/dist/wellspent" ] && echo left || echo gone)" gone "not even the folder"
 
 # install.sh, from that package, with a stand-in ldd saying what's missing.
 app="$pack/Linux/dist/wellspent-staging"
